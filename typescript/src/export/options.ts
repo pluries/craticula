@@ -50,24 +50,34 @@ export function resolveOptions(format: "csv" | "tsv", config: Readonly<Record<st
   for (const key of Object.keys(config)) {
     if (!KNOWN.has(key)) throw new CsvWriterError(`The writer setting '${key}' is not one of ${[...KNOWN].join(", ")}.`);
   }
-  const delimiter = config["delimiter"] === undefined ? (format === "tsv" ? "\t" : ",") : singleCharacter(config["delimiter"], "delimiter");
+  const presetDelimiter = format === "tsv" ? "\t" : ",";
+  const delimiter = config["delimiter"] === undefined ? presetDelimiter : singleCharacter(config["delimiter"], "delimiter");
   const decimalSeparator = config["decimalSeparator"] === undefined ? "." : singleCharacter(config["decimalSeparator"], "decimalSeparator");
-  if (isQuotingCharacter(delimiter)) throw new CsvWriterError(`The delimiter '${describe(delimiter)}' is one of the characters RFC 4180 quoting is built on (a quote, CR, LF).`);
-  if (isQuotingCharacter(decimalSeparator)) throw new CsvWriterError(`The decimal separator '${describe(decimalSeparator)}' is one of the characters RFC 4180 quoting is built on (a quote, CR, LF).`);
-  if (decimalSeparator === delimiter) {
-    throw new CsvWriterError(`EXP-5: the decimal separator and the delimiter are both '${describe(delimiter)}': every fractional number would be written as a quoted string where a number belongs.`);
-  }
-  return {
+  const options: CsvOptions = {
     delimiter,
     bom: config["bom"] === undefined ? true : flag(config["bom"], "bom"),
     headerRow: config["headerRow"] === undefined ? true : flag(config["headerRow"], "headerRow"),
     decimalSeparator,
     hardenFormulaInjection: config["hardenFormulaInjection"] === undefined ? true : flag(config["hardenFormulaInjection"], "hardenFormulaInjection"),
   };
+  validateOptions(options);
+  return options;
+}
+
+/** The file-wide rules, run by `resolveOptions` and again by the writer, so options built by hand are held to them before the first byte. */
+export function validateOptions(options: CsvOptions): void {
+  for (const [name, value] of [["delimiter", options.delimiter], ["decimal separator", options.decimalSeparator]] as const) {
+    if (value.length !== 1) throw new CsvWriterError(`The ${name} must be exactly one character.`);
+    if (isQuotingCharacter(value)) throw new CsvWriterError(`The ${name} '${describe(value)}' is one of the characters RFC 4180 quoting is built on (a quote, CR, LF).`);
+  }
+  if (options.decimalSeparator === options.delimiter) {
+    throw new CsvWriterError(`EXP-5: the decimal separator and the delimiter are both '${describe(options.delimiter)}': every fractional number would be written as a quoted string where a number belongs.`);
+  }
 }
 
 /** EXP-5: a per-field decimal separator is held to the same rule as the file-wide one, and a field's date pattern must be applicable. */
 export function checkColumns(options: CsvOptions, columns: readonly CsvColumn[], validatePattern: (pattern: string) => void): void {
+  validateOptions(options);
   if (columns.length === 0) throw new CsvWriterError("EXP-1(b): the export resolves to no columns at all: a file with no columns is a file of blank lines.");
   for (const column of columns) {
     const pattern = column.format?.datePattern;

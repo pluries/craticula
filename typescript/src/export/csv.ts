@@ -22,7 +22,7 @@ function quote(text: string, delimiter: string): string {
 }
 
 function field(text: string, options: CsvOptions, hardened: boolean): string {
-  return quote(harden(text, hardened && options.hardenFormulaInjection), options.delimiter);
+  return quote(harden(text, hardened && options.hardenFormulaInjection !== false), options.delimiter);
 }
 
 function headerRecord(columns: readonly CsvColumn[], options: CsvOptions): string {

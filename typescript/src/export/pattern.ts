@@ -27,7 +27,9 @@ function invalid(pattern: string, why: string): CsvWriterError {
 function quoted(pattern: string, start: number): { text: string; end: number } {
   const close = pattern.indexOf("'", start + 1);
   if (close < 0) throw invalid(pattern, "an unterminated quoted literal");
-  return { text: pattern.slice(start + 1, close), end: close + 1 };
+  const text = pattern.slice(start + 1, close);
+  if (text.includes("\\")) throw invalid(pattern, "a backslash inside a quoted literal");
+  return { text, end: close + 1 };
 }
 
 function run(pattern: string, start: number): string {
@@ -44,6 +46,7 @@ function isToken(text: string): boolean {
 /** Reads a pattern once: an empty pattern and any letter outside the subset are refused. */
 export function parseDatePattern(pattern: string): readonly PatternPart[] {
   if (pattern.length === 0) throw invalid(pattern, "an empty pattern is .NET's alias for the general format");
+  if (pattern.length === 1) throw invalid(pattern, "a one-character pattern is a .NET standard format, not a custom one");
   const parts: PatternPart[] = [];
   let at = 0;
   while (at < pattern.length) {

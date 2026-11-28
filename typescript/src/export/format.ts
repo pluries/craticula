@@ -25,20 +25,27 @@ function canonicalDecimal(text: string): string | undefined {
   if (!isDigits(integer) || (fraction !== undefined && !isDigits(fraction))) return undefined;
   const whole = integer.replace(/^0+(?=\d)/, "");
   const allZero = [...whole, ...(fraction ?? "")].every((c) => c === "0");
-  return `${negative && !allZero ? "-" : ""}${whole}${fraction === undefined ? "" : `.${fraction}`}`;
+  const sign = negative && !allZero ? "-" : "";
+  const scale = fraction === undefined ? "" : "." + fraction;
+  return sign + whole + scale;
 }
 
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
 function datePartsOf(text: string): DateParts | undefined {
-  const [year = "", month = "", day = ""] = text.split("-");
-  const numbers = [year, month, day];
-  if (text.length !== 10 || !numbers.every(isDigits) || !validCalendar(Number(year), Number(month), Number(day))) return undefined;
-  return { year: Number(year), month: Number(month), day: Number(day), hour: 0, minute: 0, second: 0, fraction: "" };
+  const match = ISO_DATE.exec(text);
+  if (match === null) return undefined;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  if (year < 1 || !validCalendar(year, month, day)) return undefined;
+  return { year, month, day, hour: 0, minute: 0, second: 0, fraction: "" };
 }
 
 function offsetText(minutes: number): string {
   const sign = minutes < 0 ? "-" : "+";
   const absolute = Math.abs(minutes);
-  return `${sign}${String(Math.floor(absolute / 60)).padStart(2, "0")}:${String(absolute % 60).padStart(2, "0")}`;
+  const hours = String(Math.floor(absolute / 60)).padStart(2, "0");
+  const rest = String(absolute % 60).padStart(2, "0");
+  return sign + hours + ":" + rest;
 }
 
 function formatDate(value: Cell, column: CsvColumn): string {
@@ -51,20 +58,50 @@ function formatDate(value: Cell, column: CsvColumn): string {
 
 function formatDatetime(value: Cell, column: CsvColumn): string {
   const instant = typeof value === "string" ? parseIsoInstant(value) : undefined;
-  if (instant === undefined) throw refuse(column, "an ISO-8601 date-time with an offset");
-  const fraction = instant.fraction.slice(0, 7);
-  const parts: DateParts = { ...instant, fraction };
+  if (instant === undefined || instant.year < 1 || instant.fraction.length > 7) throw refuse(column, "an ISO-8601 date-time with an offset, a year from 1 and at most seven fraction digits");
+  const parts: DateParts = instant;
   const pattern = column.format?.datePattern;
   if (pattern !== undefined) return formatDatePattern(parseDatePattern(pattern), parts);
   const two = (n: number) => String(n).padStart(2, "0");
   const trimmed = formatDatePattern(parseDatePattern("FFFFFFF"), parts);
-  const point = trimmed.length === 0 ? "" : `.${trimmed}`;
-  return `${String(instant.year).padStart(4, "0")}-${two(instant.month)}-${two(instant.day)}T${two(instant.hour)}:${two(instant.minute)}:${two(instant.second)}${point}${offsetText(instant.offsetMinutes)}`;
+  const point = trimmed.length === 0 ? "" : "." + trimmed;
+  const day = [String(instant.year).padStart(4, "0"), two(instant.month), two(instant.day)].join("-");
+  const time = [two(instant.hour), two(instant.minute), two(instant.second)].join(":");
+  return day + "T" + time + point + offsetText(instant.offsetMinutes);
 }
 
 function withSeparator(text: string, column: CsvColumn, options: CsvOptions): string {
   const separator = column.format?.decimalSeparator ?? options.decimalSeparator;
   return separator === "." ? text : text.replaceAll(".", separator);
+}
+
+const INT64_MIN = -(2n ** 63n);
+const INT64_MAX = 2n ** 63n - 1n;
+
+function formatInt64(value: Cell, column: CsvColumn): string {
+  let whole: bigint;
+  if (typeof value === "bigint") whole = value;
+  else if (typeof value === "number" && Number.isSafeInteger(value)) whole = BigInt(value);
+  else if (typeof value === "string" && /^-?\d+$/.test(value)) whole = BigInt(value);
+  else throw refuse(column, "a whole number within the 64-bit range (a JavaScript number must be a safe integer)");
+  if (whole < INT64_MIN || whole > INT64_MAX) throw refuse(column, "a whole number within the 64-bit range");
+  return whole.toString();
+}
+
+function formatDecimal(value: Cell, column: CsvColumn): string {
+  const canonical = typeof value === "string" ? canonicalDecimal(value) : undefined;
+  if (canonical === undefined) throw refuse(column, "a decimal text");
+  return canonical;
+}
+
+function formatDouble(value: Cell, column: CsvColumn): string {
+  if (typeof value !== "number" || !Number.isFinite(value)) throw refuse(column, "a finite number");
+  return formatNumber(value);
+}
+
+function formatBoolean(value: Cell, column: CsvColumn): string {
+  if (typeof value !== "boolean") throw refuse(column, "true or false");
+  return value ? "true" : "false";
 }
 
 /** EXP-5: a cell as invariant text, by the column's declared type, and whether it is machine-formatted. */
@@ -74,22 +111,14 @@ export function formatCell(value: Cell, column: CsvColumn, options: CsvOptions):
     case "string":
       if (typeof value !== "string") throw refuse(column, "text");
       return { text: value, machine: false };
-    case "int64": {
-      const whole = typeof value === "bigint" || (typeof value === "number" && Number.isInteger(value)) || (typeof value === "string" && /^-?\d+$/.test(value));
-      if (!whole) throw refuse(column, "a whole number");
-      return { text: String(value), machine: true };
-    }
+    case "int64":
+      return { text: formatInt64(value, column), machine: true };
     case "double":
-      if (typeof value !== "number" || !Number.isFinite(value)) throw refuse(column, "a finite number");
-      return { text: withSeparator(formatNumber(value), column, options), machine: true };
+      return { text: withSeparator(formatDouble(value, column), column, options), machine: true };
     case "boolean":
-      if (typeof value !== "boolean") throw refuse(column, "true or false");
-      return { text: value ? "true" : "false", machine: true };
-    case "decimal": {
-      const canonical = typeof value === "string" ? canonicalDecimal(value) : undefined;
-      if (canonical === undefined) throw refuse(column, "a decimal text");
-      return { text: withSeparator(canonical, column, options), machine: true };
-    }
+      return { text: formatBoolean(value, column), machine: true };
+    case "decimal":
+      return { text: withSeparator(formatDecimal(value, column), column, options), machine: true };
     case "date":
       return { text: formatDate(value, column), machine: true };
     default:
