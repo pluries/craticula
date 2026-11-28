@@ -95,7 +95,7 @@ function fieldText(token: string, parts: DateParts): string {
       return token === "s" ? String(parts.second) : two(parts.second);
     default: {
       const digits = parts.fraction.padEnd(token.length, "0").slice(0, token.length);
-      return token[0] === "F" ? trimZeros(digits) : digits;
+      return token.startsWith("F") ? trimZeros(digits) : digits;
     }
   }
 }
@@ -109,7 +109,7 @@ export function formatDatePattern(parts: readonly PatternPart[], date: DateParts
       continue;
     }
     const field = fieldText(part.token, date);
-    if (field.length === 0 && part.token[0] === "F" && text.endsWith(".")) text = text.slice(0, -1);
+    if (field.length === 0 && part.token.startsWith("F") && text.endsWith(".")) text = text.slice(0, -1);
     text += field;
   }
   return text;

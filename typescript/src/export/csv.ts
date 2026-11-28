@@ -1,5 +1,5 @@
 import { formatCell, type Cell } from "./format.js";
-import { checkColumns, CsvWriterError, type CsvColumn, type CsvOptions } from "./options.js";
+import { checkColumns, type CsvColumn, type CsvOptions } from "./options.js";
 import { parseDatePattern } from "./pattern.js";
 
 export type { CsvColumn, CsvOptions } from "./options.js";
@@ -46,7 +46,9 @@ function stopIfAborted(signal: AbortSignal | undefined): void {
  * row is written as it arrives and never kept; an abort signal (EXP-7's hook) stops the export and throws its reason.
  */
 export async function writeCsv(rows: Iterable<Row> | AsyncIterable<Row>, columns: readonly CsvColumn[], options: CsvOptions, sink: Sink, signal?: AbortSignal): Promise<number> {
-  checkColumns(options, columns, (pattern) => void parseDatePattern(pattern));
+  checkColumns(options, columns, (pattern) => {
+    parseDatePattern(pattern);
+  });
   stopIfAborted(signal);
   const encoder = new TextEncoder();
   if (options.bom) await sink(BOM);
@@ -62,7 +64,9 @@ export async function writeCsv(rows: Iterable<Row> | AsyncIterable<Row>, columns
 
 /** The same file as one buffer, for a caller that holds its rows (the conformance driver): no sink, no signal. */
 export function writeCsvToBuffer(rows: Iterable<Row>, columns: readonly CsvColumn[], options: CsvOptions): Uint8Array {
-  checkColumns(options, columns, (pattern) => void parseDatePattern(pattern));
+  checkColumns(options, columns, (pattern) => {
+    parseDatePattern(pattern);
+  });
   const encoder = new TextEncoder();
   const chunks: Uint8Array[] = [];
   if (options.bom) chunks.push(BOM);
@@ -77,4 +81,4 @@ export function writeCsvToBuffer(rows: Iterable<Row>, columns: readonly CsvColum
   return buffer;
 }
 
-export { CsvWriterError };
+export { CsvWriterError } from "./options.js";

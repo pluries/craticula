@@ -28,7 +28,7 @@ export interface CsvColumn {
 const KNOWN = new Set(["delimiter", "bom", "headerRow", "decimalSeparator", "hardenFormulaInjection"]);
 
 function describe(character: string): string {
-  return { "\t": "\\t", "\r": "\\r", "\n": "\\n" }[character] ?? character;
+  return { "\t": String.raw`\t`, "\r": String.raw`\r`, "\n": String.raw`\n` }[character] ?? character;
 }
 
 function singleCharacter(value: unknown, name: string): string {

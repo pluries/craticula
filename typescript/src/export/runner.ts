@@ -38,7 +38,7 @@ export function writerBytes(schemaValue: unknown, requestValue: unknown, rowStre
   const exportSpec = parseRequest(requestValue, schema).export;
   if (exportSpec === undefined) throw malformed("A writer request must carry an export request (exportFormat, EXP-1).");
   if (!isRecord(rowStream) || !Array.isArray(rowStream["rows"])) throw malformed("A writer request must carry a rowStream with a 'rows' array.");
-  const config = writerConfig === undefined || writerConfig === null ? {} : writerConfig;
+  const config = writerConfig ?? {};
   if (!isRecord(config)) throw malformed("'writerConfig' must be a JSON object.");
   if ("hardenFormulaInjection" in config) throw malformed("'writerConfig' has no 'hardenFormulaInjection' member: hardening is the host's switch, never a request's (EXP-6).");
   const options = resolveOptions(exportSpec.format, config);
