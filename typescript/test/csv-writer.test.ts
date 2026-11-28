@@ -47,7 +47,7 @@ describe("US1-AS3, US1-AS4: structure, defaults and settings", () => {
   });
 });
 
-describe("US2: formula-injection hardening (EXP-6)", () => {
+describe("US2-AS1, US2-AS2, US2-AS3, US2-AS4: formula-injection hardening (EXP-6)", () => {
   const text = [column("t", "string")];
 
   it("prefixes a text cell that starts with =, +, -, @, a tab or a carriage return, before quoting", async () => {
@@ -78,7 +78,7 @@ describe("US2: formula-injection hardening (EXP-6)", () => {
   });
 });
 
-describe("US3: formatting (EXP-5) and refusals", () => {
+describe("US3-AS1, US3-AS2, US3-AS3, US3-AS4: formatting (EXP-5) and refusals", () => {
   it("formats with the invariant culture: decimals as text, numbers, booleans, dates and date-times", async () => {
     const columns = [column("d", "decimal"), column("n", "int64"), column("x", "double"), column("b", "boolean"), column("day", "date"), column("at", "datetime")];
     const row = { d: "1234.50", n: 9007199254740993n, x: 1e21, b: true, day: "2026-01-05", at: "2026-01-05T10:00:00Z" };
@@ -140,7 +140,7 @@ describe("the date-pattern subset (D-003)", () => {
   });
 });
 
-describe("US4: streaming and cancellation", () => {
+describe("US4-AS1, US4-AS2, US4-AS3: streaming and cancellation", () => {
   const columns = [column("a", "int64")];
 
   it("writes rows as they arrive, never collects them, and returns the count", async () => {

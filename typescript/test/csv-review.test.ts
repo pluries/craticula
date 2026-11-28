@@ -70,3 +70,11 @@ describe("review: date patterns", () => {
     assert.throws(() => parseDatePattern("'a\\'yyyy"), CsvWriterError);
   });
 });
+
+describe("US1-AS5: the same input gives the same bytes", () => {
+  it("writes equal bytes twice", async () => {
+    const rows = [{ c: "=x" }, { c: 'a"b' }, { c: null }];
+    const first = await text(rows, [column("string")]);
+    assert.equal(await text(rows, [column("string")]), first);
+  });
+});
