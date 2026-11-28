@@ -1023,6 +1023,17 @@ class NpmPublishWorkflowTests(unittest.TestCase):
         self.assertRegex(publish, r"(?s)needs: check.*npm publish")
         self.assertIn("VERSION", publish)
 
+    def test_017_US2_AS2_the_tag_must_exist_and_point_at_the_head_of_main_and_the_digest_is_carried_to_the_publish_job(self):
+        check, publish = self.jobs()
+        self.assertIn("fetch-tags: true", check)
+        self.assertIn('refs/tags/$TAG^{commit}', check)
+        self.assertIn('"$tagged" != "$GITHUB_SHA"', check)
+        self.assertNotIn("(-[0-9A-Za-z.-]+)?", check)
+        self.assertIn("sha512sum", check)
+        self.assertIn("GITHUB_STEP_SUMMARY", check)
+        self.assertIn("needs.check.outputs.digest", publish)
+        self.assertIn("sha512sum", publish)
+
     def test_017_US4_AS3_it_can_be_dispatched_again_for_the_same_tag_without_state(self):
         self.assertRegex(self.text(), r"(?m)^concurrency:\n  group: npm-publish\n  cancel-in-progress: false$")
         self.assertNotIn("continue-on-error", self.text())

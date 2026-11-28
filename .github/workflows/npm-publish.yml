@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       version: ${{ steps.tag.outputs.version }}
+      digest: ${{ steps.pack.outputs.digest }}
     steps:
       - name: Only from main
         run: |
@@ -39,18 +40,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Check the tag against the package
         id: tag
         env:
           TAG: ${{ inputs.tag }}
         run: |
-          pattern='^typescript-v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?)$'
+          pattern='^typescript-v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$'
           if ! [[ "$TAG" =~ $pattern ]]; then
-            echo "the tag must look like typescript-vX.Y.Z" >&2
+            echo "the tag must look like typescript-vX.Y.Z (a pre-release version is not published by this workflow)" >&2
             exit 1
           fi
           version="${BASH_REMATCH[1]}"
+          tagged="$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}" || true)"
+          if [ -z "$tagged" ]; then
+            echo "the tag $TAG does not exist in the repository" >&2
+            exit 1
+          fi
+          if [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "the tag $TAG points at $tagged but this run is on the head of main, $GITHUB_SHA: tag the head of main and run again" >&2
+            exit 1
+          fi
           declared="$(node -p "require('./typescript/package.json').version")"
           if [ "$declared" != "$version" ]; then
             echo "the tag says $version but typescript/package.json says $declared" >&2
@@ -89,11 +101,21 @@ jobs:
       - name: Pack smoke
         run: bash scripts/pack-smoke-ts.sh
 
-      - name: Pack the tarball
+      - name: Pack the tarball and record its digest
+        id: pack
         working-directory: typescript
         run: |
+          set -euo pipefail
           mkdir -p ../out
-          npm pack --ignore-scripts --pack-destination ../out
+          file="$(npm pack --ignore-scripts --pack-destination ../out)"
+          digest="$(sha512sum "../out/$file" | cut -d' ' -f1)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Tarball to approve"
+            echo "- file: \`$file\`"
+            echo "- sha512: \`$digest\`"
+            echo "- commit: \`$GITHUB_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -120,13 +142,16 @@ jobs:
         with:
           node-version: '24'
 
-      - name: The tarball is the version of the tag and the npm CLI can use trusted publishing
+      - name: The tarball is the one that was checked, it is the version of the tag, and the npm CLI can use trusted publishing
         env:
           VERSION: ${{ needs.check.outputs.version }}
+          DIGEST: ${{ needs.check.outputs.digest }}
         run: |
           set -euo pipefail
           count="$(ls out/*.tgz | wc -l)"
           if [ "$count" != "1" ]; then echo "expected exactly one tarball, found $count" >&2; exit 1; fi
+          actual="$(sha512sum out/*.tgz | cut -d' ' -f1)"
+          if [ "$actual" != "$DIGEST" ]; then echo "the tarball is not the one the check job packed (sha512 differs)" >&2; exit 1; fi
           inside="$(tar -xzOf out/*.tgz package/package.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")"
           if [ "$inside" != "$VERSION" ]; then echo "the tarball is $inside, the tag says $VERSION" >&2; exit 1; fi
           major="$(npm --version | cut -d. -f1)"

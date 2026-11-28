@@ -40,7 +40,7 @@ workflow, a short-lived credential from the registry, an environment the maintai
 - Negative: the first publish needs the maintainer's registry account, a two-factor setting and a trusted-publisher entry that no automation can create; a wrong name found at that
   point costs a rename.
 - Follow-ups: a Jenkins job that starts the workflow; the same decisions for PyPI and Go modules (features 018 and 019).
-- Compliance impact: a new external registry and a new publish identity (hard rule 1's kind). No personal data, no secret. The STRIDE rows S2, T10 and E2 are in `docs/architecture/threat-model.md`.
+- Compliance impact: a new external registry and a new publish identity. No personal data, no secret. The threat model records three new rows for spoofing, tampering and elevation of privilege.
 
 ## Compliance
 
