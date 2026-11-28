@@ -1,0 +1,136 @@
+# Publishes the TypeScript package `craticula` to npm with provenance, by trusted publishing (feature 017, ADR 0017).
+# The maker runs it by hand for a tag typescript-vX.Y.Z on main and approves the environment `npm`. No npm token is stored anywhere:
+# the registry's trusted-publisher entry names this file and the environment, and the run's OIDC identity is exchanged for a one-time credential.
+# Two jobs: `check` holds no publish identity (tag, version, registry, build, pack smoke, tarball) and `publish` holds it and runs no repository code.
+name: npm publish
+
+# The run's title names the tag.
+run-name: npm publish ${{ inputs.tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag typescript-vX.Y.Z; its version must equal typescript/package.json and must not be on the registry yet
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - name: Only from main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::This workflow runs only from refs/heads/main; this run is on '$GITHUB_REF'."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the tag against the package
+        id: tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          pattern='^typescript-v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?)$'
+          if ! [[ "$TAG" =~ $pattern ]]; then
+            echo "the tag must look like typescript-vX.Y.Z" >&2
+            exit 1
+          fi
+          version="${BASH_REMATCH[1]}"
+          declared="$(node -p "require('./typescript/package.json').version")"
+          if [ "$declared" != "$version" ]; then
+            echo "the tag says $version but typescript/package.json says $declared" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: The version is not on the registry yet
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          if npm view "craticula@$VERSION" version > /dev/null 2> view.err; then
+            echo "craticula@$VERSION is already on the registry: a published version is spent, release the next patch version" >&2
+            exit 1
+          fi
+          if ! grep -q "E404" view.err; then
+            echo "the registry check failed for a reason other than 'not found':" >&2
+            cat view.err >&2
+            exit 1
+          fi
+
+      - name: Install from the lock file and test
+        working-directory: typescript
+        run: |
+          npm ci --ignore-scripts
+          npm test
+
+      - name: Pack smoke
+        run: bash scripts/pack-smoke-ts.sh
+
+      - name: Pack the tarball
+        working-directory: typescript
+        run: |
+          mkdir -p ../out
+          npm pack --ignore-scripts --pack-destination ../out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-tarball
+          path: out/*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The maker approves this environment; the registry's trusted-publisher entry names this file and this environment.
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-tarball
+          path: out
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: The tarball is the version of the tag and the npm CLI can use trusted publishing
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          count="$(ls out/*.tgz | wc -l)"
+          if [ "$count" != "1" ]; then echo "expected exactly one tarball, found $count" >&2; exit 1; fi
+          inside="$(tar -xzOf out/*.tgz package/package.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")"
+          if [ "$inside" != "$VERSION" ]; then echo "the tarball is $inside, the tag says $VERSION" >&2; exit 1; fi
+          major="$(npm --version | cut -d. -f1)"
+          if [ "$major" -lt 11 ]; then echo "npm $(npm --version) is too old for trusted publishing (needs 11.5.1 or newer)" >&2; exit 1; fi
+
+      - name: Publish with provenance
+        run: npm publish out/*.tgz --provenance --access public

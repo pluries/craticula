@@ -76,6 +76,17 @@ shape of its requests and answers.
 - It never follows the version of a dependency. A new major of AG Grid, a database driver or any other library does
   not change our version by itself.
 
+### The TypeScript package
+
+The npm package `craticula` has its own version, set in `typescript/package.json`, and its release tag is `typescript-vX.Y.Z` (the .NET packages use
+`dotnet-vX.Y.Z`). The same rules apply: a breaking change to its public API (what `typescript/src/index.ts` exports), to the shape of an artifact or to an
+error kind needs a new major version. It stays at 0.x until its public API is settled, so a 0.x minor version may break the API. The spec version it passes is
+stated in its README and checked against `spec/VERSION` by a test. A version the registry has accepted is never published again.
+
+| Package | Version | Spec version | Runtime |
+|---|---|---|---|
+| `craticula` (npm, TypeScript) | 0.1.0, not published yet | 1.0.0 | Node 22 or newer, ES modules only |
+
 ## What is a breaking change
 
 One rule decides the bump. A change is breaking, and needs a new major version, when it does any of these:

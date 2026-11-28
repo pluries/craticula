@@ -186,6 +186,10 @@ jobs:
       - name: Conformance runner against the driver (search)
         run: python3 conformance/run.py --driver "node typescript/dist/src/driver.js" --only "*#search"
 
+      # The package as a user gets it (feature 017): packed, inspected, installed into an empty project, imported and graded by the runner.
+      - name: Pack smoke (TypeScript package)
+        run: bash scripts/pack-smoke-ts.sh
+
       # SEC-2 for the TypeScript query builders: only a placeholder, a quoted identifier or a constant may be spliced into query text.
       - name: SEC-2 lint (TypeScript query builders)
         run: python3 scripts/lint-sec2-ts.py

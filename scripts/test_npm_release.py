@@ -43,12 +43,12 @@ class DecisionTests(unittest.TestCase):
 
 
 class DocumentTests(unittest.TestCase):
-    def test_017_US3_AS2_the_readme_compatibility_table_has_a_typescript_row_and_versioning_states_the_rule(self):
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        row = [line for line in readme.splitlines() if line.startswith("|") and "craticula" in line and "Node" in line]
-        self.assertTrue(row, "no TypeScript row in the compatibility table")
-        self.assertIn(Path(ROOT / "spec" / "VERSION").read_text(encoding="utf-8").strip(), row[0])
+    def test_017_US3_AS2_versioning_has_a_typescript_row_with_the_spec_version_and_states_the_rule(self):
+        # D-010: the row lives in VERSIONING.md, not in README.md, whose overview page has five approved translations.
         versioning = (ROOT / "VERSIONING.md").read_text(encoding="utf-8")
+        row = [line for line in versioning.splitlines() if line.startswith("|") and "craticula" in line and "Node" in line]
+        self.assertTrue(row, "no TypeScript row in VERSIONING.md")
+        self.assertIn(Path(ROOT / "spec" / "VERSION").read_text(encoding="utf-8").strip(), row[0])
         self.assertIn("typescript-v", versioning)
 
     @unittest.skipUnless((ROOT / "docs").is_dir(), PRIVATE)

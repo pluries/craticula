@@ -23,9 +23,10 @@ def package():
 
 
 class PackageTests(unittest.TestCase):
-    def test_US1_AS2_the_package_is_private_esm_declares_node_22_and_has_no_runtime_dependency(self):
+    def test_US1_AS2_the_package_is_esm_declares_node_22_and_has_no_runtime_dependency(self):
+        # Feature 017 (D-009): the package is no longer private; ESM, Node 22 and the dependency rules stay.
         p = package()
-        self.assertIs(p.get("private"), True)
+        self.assertNotIn("private", p)
         self.assertEqual("module", p.get("type"))
         self.assertEqual(">=22", p.get("engines", {}).get("node"))
         self.assertNotIn("dependencies", p)
@@ -55,9 +56,10 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(3, lock["lockfileVersion"])
         self.assertIn("ignore-scripts=true", (TS / ".npmrc").read_text(encoding="utf-8"))
 
-    def test_US3_AS5_the_readme_says_the_driver_is_a_skeleton_covering_one_family(self):
+    def test_US3_AS5_the_readme_keeps_the_narrowed_runner_command_for_one_family(self):
+        # Feature 017 (D-009): the README is the package README now and no longer calls the driver a skeleton.
         readme = (TS / "README.md").read_text(encoding="utf-8")
-        for needle in ("skeleton", "sort-paging", "PostgreSQL", "not published"):
+        for needle in ("sort-paging", "PostgreSQL", "passes spec version"):
             self.assertIn(needle, readme)
 
     def test_US4_AS1_npm_test_prints_line_coverage_of_src_and_fails_below_90_percent(self):
@@ -137,6 +139,13 @@ class ThreatModelTests(unittest.TestCase):
         rows = [line for line in self.MODEL.read_text(encoding="utf-8").splitlines() if "spec 016" in line and line.startswith("|")]
         text = " ".join(rows).lower()
         for needle in ("tampering", "denial of service", "information disclosure", "formula", "abort signal", "before the first byte"):
+            self.assertIn(needle, text)
+
+    @unittest.skipUnless((ROOT / "docs").is_dir(), PRIVATE)
+    def test_017_US2_AS2_the_threat_model_has_the_npm_release_rows(self):
+        rows = [line for line in self.MODEL.read_text(encoding="utf-8").splitlines() if "spec 017" in line and line.startswith("|")]
+        text = " ".join(rows).lower()
+        for needle in ("spoofing", "tampering", "elevation of privilege", "trusted publishing", "provenance", "lifecycle script", "environment"):
             self.assertIn(needle, text)
 
 
