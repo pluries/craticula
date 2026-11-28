@@ -3,6 +3,7 @@ import { isRecord, wholeNumber } from "./agrid/values.js";
 import { BACKENDS, type CompileOptions } from "./backends.js";
 import { doc, writeJson } from "./doc/ordered.js";
 import { CompileError } from "./errors.js";
+import { writerBytes } from "./export/runner.js";
 import { JsonError, readJson } from "./json.js";
 import { checkRequest } from "./stages.js";
 
@@ -19,7 +20,7 @@ export function assertSupportedNode(version: string): void {
 
 /** The first line a driver prints (`spec/conformance-runner.md` §2.1). */
 export function helloLine(): string {
-  return JSON.stringify({ hello: { impl: "typescript", specVersion: SPEC_VERSION, backends: [...BACKENDS.keys()], capabilities: ["rejection"] } });
+  return JSON.stringify({ hello: { impl: "typescript", specVersion: SPEC_VERSION, backends: [...BACKENDS.keys()], capabilities: ["rejection", "writer"] } });
 }
 
 export type Outcome = { readonly answer: string } | { readonly unanswerable: string };
@@ -122,6 +123,16 @@ function harnessOf(request: unknown): { options: CompileOptions; countMode: bool
   return { options, countMode: mode === "count" };
 }
 
+function writerAnswer(id: string, request: Record<string, unknown>): Outcome {
+  try {
+    const bytes = writerBytes(request["schema"], request["agGridRequest"], request["rowStream"], request["writerConfig"]);
+    return { answer: JSON.stringify({ id, bytes: Buffer.from(bytes).toString("base64") }) };
+  } catch (error) {
+    if (error instanceof CompileError) return errorLine(id, error.kind, error.message);
+    return errorLine(id, error instanceof Error ? error.name : "Error", error instanceof Error ? error.message : String(error));
+  }
+}
+
 /** One request line to one protocol line, or the reason the line cannot be answered because it has no id to echo (§2.4). */
 export function answerFor(line: string): Outcome {
   let request: unknown;
@@ -138,9 +149,10 @@ export function answerFor(line: string): Outcome {
   if (typeof id !== "string") return { unanswerable: NO_ID };
 
   const kind = request["kind"];
-  if (kind !== undefined && kind !== "compile" && kind !== "rejection") {
+  if (kind !== undefined && kind !== "compile" && kind !== "rejection" && kind !== "writer") {
     return errorLine(id, "Unsupported", `The request kind ${JSON.stringify(kind)} is not supported by this driver.`);
   }
+  if (kind === "writer") return writerAnswer(id, request);
   const backend = request["backend"];
   const compileFor = typeof backend === "string" ? BACKENDS.get(backend) : undefined;
   if (kind !== "rejection" && compileFor === undefined) {

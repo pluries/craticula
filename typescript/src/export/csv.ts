@@ -60,4 +60,21 @@ export async function writeCsv(rows: Iterable<Row> | AsyncIterable<Row>, columns
   return count;
 }
 
+/** The same file as one buffer, for a caller that holds its rows (the conformance driver): no sink, no signal. */
+export function writeCsvToBuffer(rows: Iterable<Row>, columns: readonly CsvColumn[], options: CsvOptions): Uint8Array {
+  checkColumns(options, columns, (pattern) => void parseDatePattern(pattern));
+  const encoder = new TextEncoder();
+  const chunks: Uint8Array[] = [];
+  if (options.bom) chunks.push(BOM);
+  if (options.headerRow) chunks.push(encoder.encode(headerRecord(columns, options)));
+  for (const row of rows) chunks.push(encoder.encode(dataRecord(row, columns, options)));
+  const buffer = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
+  let at = 0;
+  for (const chunk of chunks) {
+    buffer.set(chunk, at);
+    at += chunk.length;
+  }
+  return buffer;
+}
+
 export { CsvWriterError };

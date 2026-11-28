@@ -42,7 +42,7 @@ function rejectionFixtures(): { name: string; dir: string; pair: { rejectedAt: s
 describe("US3: the hello declares the rejection capability", () => {
   it("lists rejection and no writer", () => {
     const hello = run([]).replies[0]!["hello"] as Reply;
-    assert.deepEqual(hello["capabilities"], ["rejection"]);
+    assert.deepEqual(hello["capabilities"], ["rejection", "writer"]);
   });
 });
 

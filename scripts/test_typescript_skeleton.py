@@ -132,6 +132,13 @@ class ThreatModelTests(unittest.TestCase):
         for needle in ("tampering", "denial of service", "information disclosure", "operator", "sec-2 lint", "time limit"):
             self.assertIn(needle, text)
 
+    @unittest.skipUnless((ROOT / "docs").is_dir(), PRIVATE)
+    def test_016_US2_AS1_the_threat_model_has_the_typescript_csv_writer_rows(self):
+        rows = [line for line in self.MODEL.read_text(encoding="utf-8").splitlines() if "spec 016" in line and line.startswith("|")]
+        text = " ".join(rows).lower()
+        for needle in ("tampering", "denial of service", "information disclosure", "formula", "abort signal", "before the first byte"):
+            self.assertIn(needle, text)
+
 
 if __name__ == "__main__":
     unittest.main()
