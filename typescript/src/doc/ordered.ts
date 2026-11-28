@@ -15,7 +15,7 @@ export function doc(...entries: [string, Value][]): Doc {
  * A double as .NET writes it, because the runner compares numbers by their text: shortest round-trip digits, fixed notation from 1E-4 up to
  * 1E+17 (exclusive), otherwise scientific with an upper-case `E`, a sign and at least two exponent digits (`1E+19`, `1E-05`, `5E-324`); `-0` stays `-0`.
  */
-function formatNumber(value: number): string {
+export function formatNumber(value: number): string {
   if (!Number.isFinite(value)) throw new RangeError("A JSON number must be finite.");
   if (value === 0) return Object.is(value, -0) ? "-0" : "0";
   const [mantissa = "", exponentText = "0"] = value.toExponential().split("e");
