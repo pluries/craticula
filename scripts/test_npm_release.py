@@ -15,7 +15,8 @@ ALLOWED = re.compile(r"^(package\.json|README\.md|LICENSE|dist/src/.+\.(js|d\.ts
 
 
 class TarballTests(unittest.TestCase):
-    @unittest.skipUnless(shutil.which("npm"), "npm is not installed")
+    @unittest.skipUnless(shutil.which("npm") and (TS / "node_modules" / ".bin" / "tsc").exists(),
+                         "npm or the installed TypeScript compiler is missing (run `npm ci` in typescript/; the pack smoke in the public CI covers this)")
     def test_017_US1_AS2_the_tarball_holds_only_the_compiled_library_declarations_readme_license_and_manifest(self):
         build = subprocess.run(["npm", "run", "build:package"], cwd=TS, capture_output=True, text=True, check=False)
         self.assertEqual(0, build.returncode, build.stdout + build.stderr)
