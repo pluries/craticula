@@ -1,13 +1,24 @@
-# Craticula TypeScript: walking skeleton
+# craticula
 
-This folder is the first step of the TypeScript port. It is a **skeleton**: a conformance driver that compiles one family of the
-shared fixtures, `sort-paging`, to **PostgreSQL** SQL with bound parameters, and nothing else. It is **not published** to npm, it
-claims no conformance beyond that family, and its package name is a placeholder.
+Compiles AG Grid server-side row model (SSRM) requests into native, injection-safe queries for PostgreSQL, SQL Server, MySQL, Oracle,
+SQLite, MongoDB and OpenSearch, and writes safe CSV and TSV exports. It only compiles: it never opens a connection or runs a query.
+Values are always bound parameters, names come only from the schema you declare, and request size is capped.
 
-What it proves: the folder layout, the toolchain (strict TypeScript, Node 22 or newer, ES modules, no runtime dependency), and the
-public CI path. The real port starts in the features after it.
+This is the TypeScript port of the [Craticula](https://github.com/pluries/craticula) library. It passes spec version 1.0.0 (984 conformance cases:
+seven backends, 33 shared rejections and 12 CSV writer outputs), graded by the same runner as the C# reference. It needs Node 22 or newer, has
+no runtime dependency and ships ES modules only. Version 0.x: the public API may still change.
 
-## Run it
+```ts
+import { compileToJson, BACKEND_NAMES, SPEC_VERSION } from "craticula";
+
+const artifact = compileToJson("postgres", schema, agGridRequest); // JSON text: { dialect, sql, params }
+```
+
+`compile` returns the PostgreSQL artifact as an object; `parseSchema` and `parseRequest` expose the schema and the request stages; `writeCsv`
+and `writeCsvToBuffer` turn rows into a CSV or TSV file (RFC 4180, a byte order mark, formula-injection hardening on by default). Refusals are
+`CompileError` and `CsvWriterError`.
+
+## Develop it
 
 Needs Node 22 or newer. Python 3.10 or newer runs the shared runner.
 
