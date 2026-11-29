@@ -1,3 +1,4 @@
+import { entriesInOrder } from "../json.js";
 import { CompileError } from "../errors.js";
 import type { FilterNodeIr, TypedValueIr } from "../ir.js";
 import type { GridSchema } from "../schema.js";
@@ -160,7 +161,7 @@ export function parseFilterModel(root: Obj, schema: GridSchema, ctx: DateContext
   if (model === undefined || model === null) return undefined;
   if (!isRecord(model)) throw malformed("'filterModel' must be a JSON object or null.");
   const nodes: Node[] = [];
-  for (const [field, entry] of Object.entries(model)) {
+  for (const [field, entry] of entriesInOrder(model)) {
     if (!isRecord(entry)) throw malformed(`filterModel['${field}'] must be a JSON object.`);
     const node = columnEntry(field, entry, schema, ctx);
     if (node !== undefined) nodes.push(node);

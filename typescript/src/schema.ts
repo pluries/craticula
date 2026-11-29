@@ -1,3 +1,4 @@
+import { entriesInOrder, keysInOrder } from "./json.js";
 import { readFilterNode } from "./agrid/filter-node.js";
 import { CompileError } from "./errors.js";
 
@@ -59,7 +60,7 @@ function invalid(message: string): CompileError {
 }
 
 function only(value: Obj, allowed: readonly string[], where: string): void {
-  for (const key of Object.keys(value)) {
+  for (const key of keysInOrder(value)) {
     if (!allowed.includes(key)) {
       throw invalid(`${where} has an unknown member '${key}'.`);
     }
@@ -187,7 +188,7 @@ export function parseSchema(value: unknown): GridSchema {
   const rawFields = value["fields"];
   if (!isRecord(rawFields) || Object.keys(rawFields).length === 0) throw invalid("The schema's fields must be an object with at least one field.");
   const fields = new Map<string, Field>();
-  for (const [colId, raw] of Object.entries(rawFields)) {
+  for (const [colId, raw] of entriesInOrder(rawFields)) {
     fields.set(colId, parseField(colId, raw));
   }
   if (!fields.has(stableKey)) throw invalid(`The stableKey '${stableKey}' is not a declared field.`);
