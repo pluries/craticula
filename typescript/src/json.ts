@@ -27,6 +27,19 @@ export class JsonNumber {
   }
 }
 
+/** The key order of every object the reader made: a plain object lists integer-like keys first, so the written order is kept beside it. */
+const WRITTEN_ORDER = new WeakMap<object, string[]>();
+
+/** The keys of an object in the order they were written in the JSON text; the object's own key order for an object the reader did not make. */
+export function keysInOrder(value: object): string[] {
+  return WRITTEN_ORDER.get(value) ?? Object.keys(value);
+}
+
+/** The entries of an object in the order they were written in the JSON text. */
+export function entriesInOrder<T>(value: { readonly [key: string]: T }): [string, T][] {
+  return keysInOrder(value).map((key): [string, T] => [key, value[key] as T]);
+}
+
 export type JsonValue = string | number | boolean | null | JsonNumber | JsonValue[] | { [key: string]: JsonValue };
 
 export interface ReadOptions {
@@ -101,6 +114,8 @@ class Reader {
     this.enter();
     this.position += 1;
     const result: { [key: string]: JsonValue } = Object.create(null) as { [key: string]: JsonValue };
+    const written: string[] = [];
+    WRITTEN_ORDER.set(result, written);
     this.skipWhitespace();
     if (this.text.charAt(this.position) === "}") {
       this.position += 1;
@@ -118,6 +133,7 @@ class Reader {
       if (this.text.charAt(this.position) !== ":") throw this.fail("expected ':'");
       this.position += 1;
       this.skipWhitespace();
+      if (!Object.hasOwn(result, key)) written.push(key);
       Object.defineProperty(result, key, { value: this.value(), enumerable: true, writable: true, configurable: true });
       this.skipWhitespace();
       const next = this.text.charAt(this.position);

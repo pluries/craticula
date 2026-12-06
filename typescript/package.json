@@ -1,15 +1,47 @@
 {
-  "name": "craticula-typescript-skeleton",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Walking skeleton of the Craticula TypeScript port: a conformance driver for the sort-paging family on PostgreSQL. Not published.",
+  "name": "craticula",
+  "version": "0.1.0",
+  "description": "Compiles AG Grid server-side row model requests into native, injection-safe SQL, MongoDB and OpenSearch queries, and writes safe CSV and TSV exports. Compile only: it never runs a query.",
   "license": "Apache-2.0",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pluries/craticula.git",
+    "directory": "typescript"
+  },
+  "homepage": "https://github.com/pluries/craticula#readme",
+  "bugs": {
+    "url": "https://github.com/pluries/craticula/issues"
+  },
+  "keywords": [
+    "ag-grid",
+    "ssrm",
+    "sql",
+    "mongodb",
+    "opensearch",
+    "query-compiler",
+    "csv"
+  ],
   "engines": {
     "node": ">=22"
   },
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    }
+  },
+  "bin": {
+    "craticula-conformance-driver": "dist/src/driver.js"
+  },
+  "files": [
+    "dist/src",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "build:package": "rm -rf dist && tsc -p tsconfig.build.json",
     "test": "npm run build && node --test --experimental-test-coverage --test-coverage-include=\"dist/src/**\" --test-coverage-lines=90 \"dist/test/**/*.test.js\"",
     "conformance": "python3 ../conformance/run.py --driver \"node dist/src/driver.js\" --only \"sort-paging/*#postgres\" && python3 ../conformance/run.py --driver \"node dist/src/driver.js\" --only \"*#rejection\""
   },

@@ -1,3 +1,4 @@
+import { keysInOrder } from "../json.js";
 import type { ComparisonIr, FilterNodeIr, TypedValueIr } from "../ir.js";
 import { isRecord, malformed, numberText, type Obj } from "./values.js";
 
@@ -17,7 +18,7 @@ const INT64_MIN = -(2n ** 63n);
 const INT64_MAX = 2n ** 63n - 1n;
 
 function exactly(source: Obj, allowed: readonly string[], where: string): void {
-  for (const key of Object.keys(source)) {
+  for (const key of keysInOrder(source)) {
     if (!allowed.includes(key)) throw malformed(`${where} has an unknown member '${key}'.`);
   }
 }

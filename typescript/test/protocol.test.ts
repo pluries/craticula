@@ -37,7 +37,7 @@ describe("US2-AS1: the hello", () => {
     assert.equal(hello["impl"], "typescript");
     assert.equal(hello["specVersion"], SPEC_VERSION);
     assert.deepEqual(hello["backends"], ["postgres", "mssql", "mysql", "oracle", "sqlite", "mongo", "search"]);
-    assert.deepEqual(hello["capabilities"], ["rejection"]);
+    assert.deepEqual(hello["capabilities"], ["rejection", "writer"]);
   });
 });
 
