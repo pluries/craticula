@@ -177,8 +177,11 @@ def _trim(raw: str, space: str) -> str:
     return raw[start:end]
 
 
+_INT64_DIGITS = 20  # sign and 19 digits; a longer text is out of range without converting it (int() refuses more than 4,300 digits)
+
+
 def _parse_int64(text: str) -> TypedValueIr | None:
-    if _INTEGER.fullmatch(text) is None:
+    if len(text) > _INT64_DIGITS or _INTEGER.fullmatch(text) is None:
         return None
     big = int(text)
     if not _INT64_MIN <= big <= _INT64_MAX:
@@ -318,9 +321,14 @@ def prepare_row(schema_value: object, request_value: object, options: ParseOptio
     schema = parse_schema(schema_value)
     parsed = parse_request(request_value, schema, options)
     # A grouped level sorts by its group column or an aggregate's id (GRP-4): the compiler resolves those, so the schema check is for flat requests.
-    if not count_mode and "group" not in parsed.ir:
-        check_columns(schema, [item["field"] for item in parsed.ir.get("sort", [])], "sort")
-    staged: Ir = {**parsed.ir, "page": {"mode": "none"}} if count_mode else parsed.ir
+    ir = parsed.ir
+    if not count_mode and "group" not in ir and "sort" in ir:
+        kept = set(check_columns(schema, [item["field"] for item in ir["sort"]], "sort"))
+        remaining = [item for item in ir["sort"] if item["field"] in kept]
+        ir = {key: value for key, value in ir.items() if key != "sort"}
+        if remaining:
+            ir["sort"] = remaining
+    staged: Ir = {**ir, "page": {"mode": "none"}} if count_mode else ir
     return PreparedRow(schema=schema, ir=process_row(staged, schema), export=parsed.export)
 
 
@@ -354,7 +362,7 @@ def require_declared_sort_columns(schema: GridSchema, request_value: object) -> 
         return
     for entry in sort_model:
         col_id = entry.get("colId") if is_record(entry) else None
-        if isinstance(col_id, str) and not col_id.startswith(AUTO_GROUP_COLUMN) and col_id not in schema.fields:
+        if isinstance(col_id, str) and 0 < len(col_id) <= 256 and not col_id.startswith(AUTO_GROUP_COLUMN) and col_id not in schema.fields:
             raise CompileError(UNKNOWN_FIELD, f"The sort column '{col_id[:64]}' is not a declared field of the schema.", ALLOWLIST, "unknown-field")
 
 
@@ -363,6 +371,7 @@ def require_declared_sort_columns(schema: GridSchema, request_value: object) -> 
 def check_request(schema_value: object, request_value: object, options: ParseOptions | None = None, count_mode: bool = False) -> None:
     """The same stages for any request, row or set-values: it either returns or raises the refusal."""
     if is_record(request_value) and request_value.get("setValuesRequest") is not None:
+        require_declared_sort_columns(parse_schema(schema_value), request_value)
         prepare_set_values(schema_value, request_value, options)
         return
     require_declared_sort_columns(parse_schema(schema_value), request_value)

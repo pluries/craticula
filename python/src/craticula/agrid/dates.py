@@ -110,6 +110,14 @@ def _offset_seconds(zone: str, instant: datetime) -> int:
     return 0 if offset is None else int(offset.total_seconds())
 
 
+def _probe(zone: str, wall: datetime, shift: timedelta) -> int:
+    """The zone's offset at `wall + shift`; at the ends of the calendar, where the shifted time does not exist, the offset at `wall` itself."""
+    try:
+        return _offset_seconds(zone, wall + shift)
+    except OverflowError:
+        return _offset_seconds(zone, wall)
+
+
 def local_date_time_to_instant(wall_clock: str, zone: str) -> str:
     """A local wall-clock time (`YYYY-MM-DD HH:mm:ss`) in a zone as a UTC instant (`...Z`).
 
@@ -122,8 +130,8 @@ def local_date_time_to_instant(wall_clock: str, zone: str) -> str:
     hour, minute, second = (int(part) for part in parsed[1].split(":"))
     wall = datetime(year, month, day, hour, minute, second)
     try:
-        candidates = {_offset_seconds(zone, wall - _DAY), _offset_seconds(zone, wall + _DAY)}
-        valid = [offset for offset in candidates if _offset_seconds(zone, wall - timedelta(seconds=offset)) == offset]
+        candidates = {_probe(zone, wall, -_DAY), _probe(zone, wall, _DAY)}
+        valid = [offset for offset in candidates if _probe(zone, wall, timedelta(seconds=-offset)) == offset]
         chosen = max(valid) if valid else min(candidates)
         instant = wall - timedelta(seconds=chosen)
     except OverflowError as error:

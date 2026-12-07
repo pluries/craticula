@@ -144,7 +144,10 @@ def answer_for(line: str) -> Outcome:
     if request.get("backend") != "postgres":
         return _error_line(request_id, UNSUPPORTED, f"The backend '{str(request.get('backend'))[:64]}' is not one this driver declares (postgres).")
     try:
-        artifact = compile_request(request.get("schema"), request.get("agGridRequest"))
+        harness = harness_of(request.get("agGridRequest"))
+        if harness.count_mode:
+            raise CompileError(UNSUPPORTED, "This driver compiles page queries only; count mode is not supported.")
+        artifact = compile_request(request.get("schema"), request.get("agGridRequest"), harness.options)
     except CompileError as error:
         return _error_line(request_id, error.kind, error.message)
     except Exception as error:  # a defect must still be answered, never crash the session

@@ -3,6 +3,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+MAX_SAFE_INTEGER = 9_007_199_254_740_991
+
 
 @dataclass(frozen=True)
 class Limits:
@@ -16,6 +18,13 @@ class Limits:
     default_set_values_results: int = 1000
     max_query_time_ms: int | None = None
 
+    def __post_init__(self) -> None:
+        for name, value in vars(self).items():
+            if value is None and name == "max_query_time_ms":
+                continue
+            if type(value) is not int or not 0 < value <= MAX_SAFE_INTEGER:
+                raise ValueError(f"The limit '{name}' must be a positive integer.")
+
 
 DEFAULT_LIMITS = Limits()
 
@@ -28,7 +37,6 @@ _NAMES = {
     "defaultSetValuesResults": "default_set_values_results",
     "maxQueryTimeMs": "max_query_time_ms",
 }
-MAX_SAFE_INTEGER = 9_007_199_254_740_991
 
 
 def create_limits(overrides: Mapping[str, object] | None = None) -> Limits:

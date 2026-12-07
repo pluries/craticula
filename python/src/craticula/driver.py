@@ -4,6 +4,7 @@ import io
 import sys
 from typing import BinaryIO, TextIO
 
+from .jsonio import MAX_LENGTH
 from .protocol import Answer, answer_for, hello_line
 
 
@@ -12,11 +13,30 @@ def _encode(line: str) -> bytes:
     return (line + "\n").encode("utf-8", errors="backslashreplace")
 
 
+_MAX_LINE_BYTES = MAX_LENGTH * 4 + 4  # the longest legal line in UTF-8; reading stops here, so an endless line never fills memory
+
+
+def _read_line(stdin: BinaryIO) -> bytes:
+    """One line, at most `_MAX_LINE_BYTES` long; the rest of a longer line is read and dropped, and the kept prefix is refused by the reader."""
+    raw = stdin.readline(_MAX_LINE_BYTES + 1)
+    if len(raw) > _MAX_LINE_BYTES and not raw.endswith(b"\n"):
+        while True:
+            rest = stdin.readline(65536)
+            if rest == b"" or rest.endswith(b"\n"):
+                break
+    return raw
+
+
 def run(stdin: BinaryIO, stdout: BinaryIO, stderr: TextIO) -> int:
     """The loop of `spec/conformance-runner.md` §8 over JSON Lines. stdout carries protocol lines only; diagnostics go to stderr."""
     stdout.write(_encode(hello_line()))
     stdout.flush()
-    for number, raw in enumerate(stdin, start=1):
+    number = 0
+    while True:
+        raw = _read_line(stdin)
+        if raw == b"":
+            break
+        number += 1
         try:
             line = raw.decode("utf-8").rstrip("\r\n")
         except UnicodeDecodeError:

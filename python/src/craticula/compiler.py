@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .agrid.request import ParseOptions
 from .errors import UNKNOWN_FIELD, UNSUPPORTED, CompileError
 from .ir import Ir
 from .postgres import Parameter, ParameterBag, quote_identifier, render_paging, render_sort_key
@@ -51,13 +52,13 @@ def _export_projection(schema: GridSchema, columns: list[str]) -> str:
     return ", ".join(projected)
 
 
-def compile_request(schema_value: object, request_value: object) -> Artifact:
+def compile_request(schema_value: object, request_value: object, options: ParseOptions | None = None) -> Artifact:
     """Compiles a sort-and-page AG Grid request against a GridSchema to a PostgreSQL query with bound parameters.
 
     The request goes through every stage first (parse, allowlist, limits, coercion); what the stages accept and this subset does not
     cover is refused as unsupported.
     """
-    prepared = prepare_row(schema_value, request_value)
+    prepared = prepare_row(schema_value, request_value, options)
     schema, ir = prepared.schema, prepared.ir
     _refuse_unsupported(schema, ir)
 

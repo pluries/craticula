@@ -145,8 +145,8 @@ def _parse_sort(root: Obj, group: GroupSpecIr | None, row_group_cols: list[Colum
             raise malformed("A 'sortModel' entry must be an object.")
         col_id = entry.get("colId")
         direction = entry.get("sort")
-        if not isinstance(col_id, str) or col_id == "":
-            raise malformed("A 'sortModel' entry needs a string 'colId'.")
+        if not isinstance(col_id, str) or not 0 < len(col_id) <= 256:
+            raise malformed("A 'sortModel' entry needs a string 'colId' of 1 to 256 characters.")
         field = col_id
         if direction != "asc" and direction != "desc":
             raise malformed(f"The sortModel entry for '{field[:64]}' needs 'sort' to be 'asc' or 'desc'.")

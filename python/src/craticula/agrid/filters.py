@@ -10,6 +10,9 @@ from ..schema import GridSchema
 from .dates import is_iso_instant, local_date_time_to_instant, parse_wire_date, resolve_preset
 from .values import Obj, is_record, malformed, number_text, required_string, unknown_operator
 
+MAX_VALUE_LENGTH = 8192
+MAX_ID_LENGTH = 256
+
 
 @dataclass(frozen=True)
 class DateContext:
@@ -42,8 +45,8 @@ def _text_condition(field: str, condition: Obj) -> FilterNodeIr:
     if op in ("blank", "notBlank"):
         return {"type": "comparison", "field": field, "op": op}
     value = condition.get("filter")
-    if not isinstance(value, str):
-        raise malformed(f"Column '{field}' ('text' filter): expected a string 'filter' value.")
+    if not isinstance(value, str) or len(value) > MAX_VALUE_LENGTH:
+        raise malformed(f"Column '{field}' ('text' filter): expected a string 'filter' value of at most {MAX_VALUE_LENGTH} characters.")
     return {"type": "comparison", "field": field, "op": op, "value": {"type": "string", "value": value}}
 
 
@@ -58,8 +61,8 @@ def _number_condition(field: str, condition: Obj) -> FilterNodeIr:
         return {"type": "comparison", "field": field, "op": op}
     value = condition.get("filter")
     text = value if isinstance(value, str) else number_text(value)
-    if text is None:
-        raise malformed(f"Column '{field}' ('number' filter): expected a numeric or string 'filter' value.")
+    if text is None or len(text) > MAX_VALUE_LENGTH:
+        raise malformed(f"Column '{field}' ('number' filter): expected a numeric or string 'filter' value of at most {MAX_VALUE_LENGTH} characters.")
     return {"type": "comparison", "field": field, "op": op, "value": {"type": "string", "value": text}}
 
 
@@ -115,8 +118,8 @@ def _date_condition(field: str, condition: Obj, schema: GridSchema, ctx: DateCon
     if op in ("blank", "notBlank"):
         return {"type": "comparison", "field": field, "op": op}
     raw = condition.get("dateFrom")
-    if not isinstance(raw, str):
-        raise malformed(f"Column '{field}' ('date' filter): expected a string 'dateFrom' value.")
+    if not isinstance(raw, str) or len(raw) > MAX_VALUE_LENGTH:
+        raise malformed(f"Column '{field}' ('date' filter): expected a string 'dateFrom' value of at most {MAX_VALUE_LENGTH} characters.")
     return {"type": "comparison", "field": field, "op": op, "value": _wire_date_value(field, "dateFrom", raw, schema, ctx)}
 
 
@@ -130,8 +133,8 @@ def _set_condition(field: str, condition: Obj, schema: GridSchema, ctx: DateCont
     declared_type = None if declared is None else declared.type
     typed: list[TypedValueIr] = []
     for element in values:
-        if not isinstance(element, str):
-            raise malformed(f"Column '{field}': a 'set' filter's 'values' entry must be a string.")
+        if not isinstance(element, str) or len(element) > MAX_VALUE_LENGTH:
+            raise malformed(f"Column '{field}': a 'set' filter's 'values' entry must be a string of at most {MAX_VALUE_LENGTH} characters.")
         if declared_type == "datetime" and is_iso_instant(element):
             typed.append({"type": "string", "value": element})
         else:
@@ -201,6 +204,8 @@ def parse_filter_model(root: Obj, schema: GridSchema, ctx: DateContext) -> Filte
         raise malformed("'filterModel' must be a JSON object or null.")
     nodes: list[FilterNodeIr] = []
     for field, entry in model.items():
+        if not 0 < len(field) <= MAX_ID_LENGTH:
+            raise malformed(f"A 'filterModel' key must be a column id of 1 to {MAX_ID_LENGTH} characters.")
         if not is_record(entry):
             raise malformed(f"filterModel['{field[:64]}'] must be a JSON object.")
         node = _column_entry(field, entry, schema, ctx)
