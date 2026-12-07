@@ -232,3 +232,6 @@ jobs:
 
       - name: Conformance runner against the driver (sort-paging, PostgreSQL)
         run: python3 conformance/run.py --driver "python3 python/driver.py" --only "sort-paging/*#postgres"
+
+      - name: Conformance runner against the driver (rejections)
+        run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#rejection"

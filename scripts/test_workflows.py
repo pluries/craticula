@@ -433,6 +433,7 @@ class PythonJobTests(unittest.TestCase):
         self.assertIn("-m coverage report", job)
         self.assertRegex(job, r"(?m)^        working-directory: python$")
         self.assertIn('python3 conformance/run.py --driver "python3 python/driver.py" --only "sort-paging/*#postgres"', job)
+        self.assertIn('python3 conformance/run.py --driver "python3 python/driver.py" --only "*#rejection"', job)
 
     def test_US4_AS2_it_runs_on_the_minimum_python_and_the_newest_stable_with_pinned_actions_and_no_secret(self):
         job = self.job()
