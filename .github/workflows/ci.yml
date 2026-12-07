@@ -193,3 +193,42 @@ jobs:
       # SEC-2 for the TypeScript query builders: only a placeholder, a quoted identifier or a constant may be spliced into query text.
       - name: SEC-2 lint (TypeScript query builders)
         run: python3 scripts/lint-sec2-ts.py
+
+  # The Python skeleton (feature 018, ADR-0018): the minimum Python (3.11) and the newest stable one. The development tools come from a
+  # hash-pinned lock file and nothing else is installed; then the strict type check, the tests with the 90% coverage gate, then the unchanged
+  # runner against the driver, narrowed to the one family the skeleton covers (a debugging aid, not a conformance claim).
+  python:
+    name: python (python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.14']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install the locked development tools
+        working-directory: python
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --require-hashes --only-binary :all: -r requirements-dev.lock
+
+      - name: Strict type check
+        working-directory: python
+        run: .venv/bin/python -m mypy
+
+      - name: Tests with the coverage gate
+        working-directory: python
+        run: |
+          .venv/bin/python -m coverage run -m unittest discover -s tests -t .
+          .venv/bin/python -m coverage report
+
+      - name: Conformance runner against the driver (sort-paging, PostgreSQL)
+        run: python3 conformance/run.py --driver "python3 python/driver.py" --only "sort-paging/*#postgres"

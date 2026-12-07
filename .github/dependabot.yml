@@ -51,3 +51,11 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 14
+  # The Python skeleton (feature 018): two development tools and their dependencies in a hash-pinned lock file, no runtime dependency. Same two-week cooldown.
+  - package-ecosystem: pip
+    directory: /python
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 14

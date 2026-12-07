@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Pins the Python skeleton's repository-level facts (feature 018): the ADR, the approved-stack record and Dependabot.
+The ADR and the stack record live under docs/, which the public mirror strips, so those tests skip when docs/ is absent.
+Run: python3 scripts/test_python_skeleton.py (also run by Craticula.Conformance.Tests/PythonSkeletonTests.cs).
+Scenario map (cst-feature coverage reads these ids): US1-AS4 US1-AS5 (feature 018).
+The package, the lock file, the driver and the fixtures are proven by python/tests; the CI job by test_workflows.py.
+"""
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ADR = next(iter(sorted((ROOT / "docs" / "adr").glob("*python-port*.md"))), None) if (ROOT / "docs" / "adr").is_dir() else None
+STACK = ROOT / "docs" / "compliance" / "tech-stack.approved.md"
+PRIVATE = "docs/ is private and stripped from the public mirror"
+
+
+class DependabotTests(unittest.TestCase):
+    def test_US1_AS5_dependabot_has_a_pip_entry_for_python_with_the_14_day_cooldown(self):
+        text = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+        match = re.search(r"(?m)^ {2}- package-ecosystem: pip\n((?: {4}.*\n|\n)+)", text)
+        self.assertIsNotNone(match, "no pip ecosystem in dependabot.yml")
+        block = match.group(1)
+        self.assertRegex(block, r"(?m)^    directory: /python$")
+        self.assertRegex(block, r"(?m)^    cooldown:\n      default-days: 14$")
+
+
+@unittest.skipUnless(ADR is not None and STACK.exists(), PRIVATE)
+class DecisionRecordTests(unittest.TestCase):
+    def test_US1_AS4_the_adr_is_accepted_public_and_records_each_decision_with_its_reason(self):
+        text = ADR.read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?m)^Status: Accepted\b")
+        self.assertRegex(text, r"(?m)^Classification: Public\b")
+        for needle in ("python/", "python-v", "3.11", "setuptools", "unittest", "mypy --strict", "--require-hashes", "zero runtime dependencies"):
+            self.assertIn(needle, text)
+        self.assertGreaterEqual(len(re.findall(r"(?i)\bbecause\b|\breason\b", text)), 3)
+        self.assertNotIn("docs/", text)
+
+    def test_US1_AS5_the_approved_stack_lists_the_python_port_toolchain(self):
+        text = STACK.read_text(encoding="utf-8")
+        for needle in ("mypy", "coverage", "setuptools", "PyPI"):
+            self.assertIn(needle, text)
+
+
+if __name__ == "__main__":
+    unittest.main()
