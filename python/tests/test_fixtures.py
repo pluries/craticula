@@ -57,7 +57,7 @@ class FixtureTests(unittest.TestCase):
     def test_US3_AS2_the_driver_never_reads_the_fixture_folder(self) -> None:
         source = "\n".join(path.read_text(encoding="utf-8") for path in (REPO / "python" / "src" / "craticula").glob("*.py"))
         for needle in ("pathlib", "open(", "read_text", "os.path", "glob", "fixtures/"):
-            self.assertTrue(needle not in source, f"the package source contains {needle!r}")
+            self.assertNotIn(needle, source)
 
     def test_US3_AS1_the_unchanged_runner_passes_the_family_for_postgres(self) -> None:
         result = subprocess.run(
