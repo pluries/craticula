@@ -122,6 +122,41 @@ class ReviewedGaps(unittest.TestCase):
         self.assertNotIn("Traceback", result.stderr)
 
 
+class DocumentRules(unittest.TestCase):
+    """The rules for a document builder (MongoDB, search): a value is a member value, never a key, a spread or a script (feature 022, US4)."""
+
+    def test_US4_AS2_a_request_value_used_as_a_document_key_is_a_finding(self):
+        for case in ("doc-key-from-value", "doc-subscript-key", "doc-local-name-from-value"):
+            with self.subTest(case=case):
+                result = lint(case)
+                self.assertEqual(1, result.returncode, result.stdout)
+                self.assertIn("document key", result.stdout)
+
+    def test_US4_AS2_a_request_object_spread_into_a_document_is_a_finding(self):
+        result = lint("doc-spread-request")
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("spread", result.stdout)
+
+    def test_US4_AS2_a_server_side_script_operator_is_a_finding_in_both_builders(self):
+        for case in ("doc-script-operator", "doc-search-script"):
+            with self.subTest(case=case):
+                result = lint(case)
+                self.assertEqual(1, result.returncode, result.stdout)
+                self.assertIn("script or write operator", result.stdout)
+
+    def test_a_document_builder_with_constant_keys_and_a_loop_over_constants_is_clean(self):
+        self.assertEqual(0, lint("doc-clean").returncode, lint("doc-clean").stdout)
+
+    def test_a_vouched_for_key_parameter_still_needs_a_safe_argument_at_the_call(self):
+        result = lint("doc-trusted-helper-argument", allowlist=FIXTURES / "doc-trusted-helper-argument.allowlist.txt")
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("vouched-for parameter", result.stdout)
+
+    def test_a_gate_makes_a_named_function_the_one_place_a_name_meets_the_schema(self):
+        self.assertEqual(1, lint("doc-gate").returncode)
+        self.assertEqual(0, lint("doc-gate", allowlist=FIXTURES / "doc-gate.allowlist.txt").returncode)
+
+
 class Allowlist(unittest.TestCase):
     def test_US4_AS3_a_stale_allowlist_entry_fails_the_run(self):
         result = lint("stale-entry", allowlist=FIXTURES / "stale-entry.allowlist.txt")

@@ -31,6 +31,10 @@ ALLOWLIST (scripts/sec2-py-allowlist.txt), one entry per line, '#' comments:
     expression (`ast.unparse` form, whitespace collapsed). Only for a value that is not a user value: a quoting or placeholder
     primitive's own input, a parameter that arrives quoted from the one caller that quotes it. A user value in query text is a
     defect to fix, never an entry.
+  `trust <file>::<function> | <expression> | <reason>`: the same, but only inside that function, and for a local name too (a loop variable
+    that walks the schema's own names); the narrowest way to vouch for a name that is not a parameter.
+  `gate <file>::<function> | <reason>`: a function that refuses everything the schema does not declare and returns a name, so its
+    result is safe whatever its arguments are (`_path_of`, `_resolve`): the one place a request's name meets the schema.
   `skip-file <file> | <reason>`: the file builds no query text (bound values, escaping of bound values, names).
 An entry that matches nothing in the run fails it (exit 1), so the file cannot rot.
 """
@@ -40,13 +44,15 @@ import re
 import sys
 from pathlib import Path
 
-DEFAULT_SCOPE = ["python/src/craticula/sql"]
+DEFAULT_SCOPE = ["python/src/craticula/sql", "python/src/craticula/mongo", "python/src/craticula/search"]
 CONSTANT = re.compile(r"^_?[A-Z][A-Z0-9_]*$")
 TAINTED_PREFIXES = ("escape", "encode", "normalize", "_escape", "_encode", "_normalize")
 UNQUOTED_NAMES = {"output_name", "column_id"}
 DIALECT_RECEIVERS = {"dialect", "_dialect", "sink", "bag", "self"}
 # The methods of the dialect seam: when the scanned files do not define one (a fixture, a partial scope), a call on the dialect is still the seam.
 DIALECT_API = {"quote_identifier", "bind", "placeholder", "scalar", "substring", "set_membership", "sort_key", "paging", "row_limit"}
+# Server-side script and write operators: a compile-only library has no use for them, and a value reaching one would run as code.
+FORBIDDEN_OPERATORS = {"$where", "$function", "$accumulator", "$out", "$merge", "script", "script_score", "scripted_metric", "script_fields"}
 MESSAGE_CALLS = {"CompileError", "_precondition", "_mismatch", "_invalid", "ValueError", "TypeError", "RuntimeError", "NotImplementedError"}
 
 
@@ -62,6 +68,7 @@ class Linter:
     def __init__(self, root: Path, allowlist: list[tuple[str, ...]]) -> None:
         self.root = root
         self.trust = {(entry[1], entry[2]): False for entry in allowlist if entry[0] == "trust"}
+        self.gates = {entry[1]: False for entry in allowlist if entry[0] == "gate"}
         self.skipped = {entry[1]: False for entry in allowlist if entry[0] == "skip-file"}
         self.findings: list[tuple[str, int, str]] = []
         self.functions: dict[str, list[tuple[str, ast.FunctionDef]]] = {}
@@ -106,8 +113,22 @@ class Linter:
         names.update(a.arg for a in (arguments.vararg, arguments.kwarg) if a is not None)
         return names
 
+    def scoped_name(self, node: ast.AST) -> list[str]:
+        """`file::function` for every function around a node, innermost first."""
+        names = []
+        function = self.enclosing_function(node)
+        while function is not None:
+            names.append(f"{self.file}::{function.name}")
+            function = self.enclosing_function(function)
+        return names
+
     def trusted(self, node: ast.AST) -> bool:
-        key = (self.file, collapse(ast.unparse(node)))
+        text = collapse(ast.unparse(node))
+        for scope in self.scoped_name(node):
+            if (scope, text) in self.trust:
+                self.trust[(scope, text)] = True
+                return True
+        key = (self.file, text)
         if key not in self.trust:
             return False
         if isinstance(node, ast.Name):
@@ -174,6 +195,8 @@ class Linter:
             return True
         if isinstance(node, ast.JoinedStr):
             return all(self.safe(part.value) for part in node.values if isinstance(part, ast.FormattedValue))
+        if isinstance(node, ast.Dict):
+            return all(self.safe(key) if key is not None else self.safe(value) for key, value in zip(node.keys, node.values))
         if isinstance(node, ast.Name):
             return self.safe_name(node)
         if isinstance(node, ast.Subscript):
@@ -201,7 +224,7 @@ class Linter:
         if index is None:
             return False
         if isinstance(source, ast.Call) and isinstance(source.func, ast.Name) and source.func.id in self.functions:
-            for relative, function in self.functions[source.func.id]:
+            for relative, function in self.definitions(source.func.id, source):
                 saved, self.file = self.file, relative
                 try:
                     returns = [n.value for n in ast.walk(function) if isinstance(n, ast.Return) and n.value is not None]
@@ -235,12 +258,27 @@ class Linter:
                 return False
             for value in values:
                 if isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id == "__loop__":
+                    if isinstance(value.args[0], (ast.Tuple, ast.List)) and self.safe(value.args[0]):
+                        continue  # a loop over constants
                     return False
                 if not self.safe(value):
                     return False
             return True
         finally:
             self.visiting.discard(guard)
+
+    def definitions(self, name: str, call: ast.AST) -> list[tuple[str, ast.FunctionDef]]:
+        """The functions a call can reach by name: the ones in the caller's own file when it defines the name, else every scanned file's."""
+        entries = self.functions.get(name, [])
+        local = [entry for entry in entries if entry[0] == self.file]
+        return local or entries
+
+    def gated(self, relative: str, function: ast.FunctionDef) -> bool:
+        key = f"{relative}::{function.name}"
+        if key in self.gates:
+            self.gates[key] = True
+            return True
+        return False
 
     def safe_call(self, node: ast.Call) -> bool:
         func = node.func
@@ -249,7 +287,7 @@ class Linter:
                 return False
             if func.id not in self.functions:
                 return False
-            return all(self.returns_safe(relative, f) and self.arguments_safe(node, f) for relative, f in self.functions[func.id])
+            return all(self.gated(relative, f) or (self.returns_safe(relative, f) and self.arguments_safe(node, f)) for relative, f in self.definitions(func.id, node))
         if not isinstance(func, ast.Attribute):
             return False
         method = func.attr
@@ -264,7 +302,7 @@ class Linter:
             isinstance(receiver, ast.Attribute) and receiver.attr in DIALECT_RECEIVERS
         )
         if on_dialect and method in self.functions:
-            return all(self.returns_safe(relative, f) and self.arguments_safe(node, f) for relative, f in self.functions[method])
+            return all(self.gated(relative, f) or (self.returns_safe(relative, f) and self.arguments_safe(node, f)) for relative, f in self.definitions(method, node))
         return on_dialect and method in DIALECT_API
 
     def arguments_safe(self, call: ast.Call, function: ast.FunctionDef) -> bool:
@@ -309,9 +347,52 @@ class Linter:
         for entries in list(self.functions.values()):
             for relative, function in entries:
                 self.returns_safe(relative, function)
+        # A document builder's keys are judged where they are written, so judge them once now to learn which parameters the allowlist vouched for.
+        kept, self.findings = self.findings, []
+        for relative in self.trees:
+            if self.is_document(relative):
+                self.file = relative
+                self.scan_document(relative)
+        self.findings = kept
+
+    @staticmethod
+    def is_document(relative: str) -> bool:
+        return "/mongo/" in relative or "/search/" in relative
+
+    def unsafe_call_arguments(self, node: ast.AST) -> bool:
+        return (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in self.functions
+            and not self.exempt(node)
+            and not all(self.arguments_safe(node, function) for _, function in self.definitions(node.func.id, node))
+        )
+
+    def scan_document(self, relative: str) -> None:
+        """A document builder: a value travels as a member value, and only a name the schema declared (or a constant) may be a key."""
+        for node in ast.walk(self.trees[relative]):
+            if self.unsafe_call_arguments(node):
+                self.report(node, node, "passes a value into a helper whose document key relies on a vouched-for parameter, and the value is not a declared name, a constant or a fixed fragment")
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in FORBIDDEN_OPERATORS:
+                self.report(node, node, "is a server-side script or write operator: a compile-only library has none, and a value reaching one would run as code")
+            elif isinstance(node, ast.Dict):
+                for key, value in zip(node.keys, node.values):
+                    if key is None:
+                        if not self.safe(value):
+                            self.report(node, value, "a request object is spread into a document: its members would become keys")
+                    elif not isinstance(key, ast.Constant) and not self.safe(key):
+                        self.report(node, key, "is used as a document key and is not a name the schema declared, a constant or a fixed fragment")
+            elif isinstance(node, (ast.Assign, ast.AugAssign)):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                for target in targets:
+                    if isinstance(target, ast.Subscript) and not isinstance(target.slice, ast.Constant) and not self.safe(target.slice):
+                        self.report(node, target.slice, "is used as a document key and is not a name the schema declared, a constant or a fixed fragment")
 
     def scan(self, relative: str) -> None:
         self.file = relative
+        if self.is_document(relative):
+            self.scan_document(relative)
+            return
         for node in ast.walk(self.trees[relative]):
             if isinstance(node, ast.JoinedStr) and not self.exempt(node) and not isinstance(self.parents.get(id(node)), ast.FormattedValue) and not self.trusted(node):
                 for part in node.values:
@@ -323,9 +404,7 @@ class Linter:
                             self.report(node, hole, "interpolated into query text and not a placeholder, a quoted identifier or a constant")
             elif isinstance(node, (ast.BinOp, ast.AugAssign)) and not self.exempt(node):
                 self.scan_concatenation(node)
-            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in self.functions and not self.exempt(node) and not all(
-                self.arguments_safe(node, function) for _, function in self.functions[node.func.id]
-            ):
+            elif self.unsafe_call_arguments(node):
                 self.report(node, node, "passes a value into a helper whose text relies on a vouched-for parameter, and the value is not a placeholder, a quoted identifier or a constant")
             elif isinstance(node, ast.Call) and self.is_artifact(node):
                 for keyword in node.keywords:
@@ -376,7 +455,7 @@ def read_allowlist(path: Path | None) -> list[tuple[str, ...]]:
         parts = [part.strip() for part in rest.split(" | ")]
         if kind == "trust" and len(parts) == 3 and all(parts):
             entries.append((kind, parts[0], collapse(parts[1]), parts[2]))
-        elif kind == "skip-file" and len(parts) == 2 and all(parts):
+        elif kind in ("skip-file", "gate") and len(parts) == 2 and all(parts):
             entries.append((kind, parts[0], parts[1]))
         else:
             raise ScanError(f"{path.name}:{number}: not a valid entry (`trust <file> | <expression> | <reason>` or `skip-file <file> | <reason>`)")
@@ -425,6 +504,7 @@ def main(argv: list[str]) -> int:
         print(f"{name}:{line}: SEC-2: {message}")
     stale = [f"trust {file} | {expression}" for (file, expression), used in linter.trust.items() if not used]
     stale += [f"skip-file {file}" for file, used in linter.skipped.items() if not used]
+    stale += [f"gate {file}" for file, used in linter.gates.items() if not used]
     for entry in stale:
         print(f"stale allowlist entry (matches nothing): {entry}")
     if linter.findings or stale:

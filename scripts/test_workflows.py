@@ -434,7 +434,7 @@ class PythonJobTests(unittest.TestCase):
         self.assertRegex(job, r"(?m)^        working-directory: python$")
         self.assertIn('python3 conformance/run.py --driver "python3 python/driver.py" --only "sort-paging/*#postgres"', job)
         self.assertIn('python3 conformance/run.py --driver "python3 python/driver.py" --only "*#rejection"', job)
-        for dialect in ("postgres", "mssql", "mysql", "oracle", "sqlite"):
+        for dialect in ("postgres", "mssql", "mysql", "oracle", "sqlite", "mongo", "search"):
             self.assertIn(f'python3 conformance/run.py --driver "python3 python/driver.py" --only "*#{dialect}"', job)
         self.assertIn("python3 scripts/lint-sec2-py.py", job)
 

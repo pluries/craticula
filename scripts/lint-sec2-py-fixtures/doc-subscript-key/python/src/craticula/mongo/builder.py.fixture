@@ -1,0 +1,4 @@
+def stage(request):
+    body = {}
+    body[request.field] = 1
+    return body

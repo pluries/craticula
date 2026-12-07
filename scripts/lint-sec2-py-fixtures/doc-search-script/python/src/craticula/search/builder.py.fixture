@@ -1,0 +1,2 @@
+def body():
+    return {"script": {"source": "1"}}

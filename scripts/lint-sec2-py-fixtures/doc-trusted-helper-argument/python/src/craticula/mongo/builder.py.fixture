@@ -1,0 +1,6 @@
+def _put(key, value):
+    return {key: value}
+
+
+def stage(request):
+    return _put(request.field, 1)

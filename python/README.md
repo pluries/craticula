@@ -33,8 +33,8 @@ purpose.
 An AG Grid request against a `GridSchema`, to a parameterised query for **PostgreSQL, SQL Server, MySQL, Oracle or SQLite** (feature 021):
 filters, sorting with SEM-1 case rules, SEM-3 null positions and SEM-6's stable-key tiebreak, paging, grouping and aggregation, the
 count query of count mode, the set-values query, the export projection and the schema's static filter. The hello declares the five
-dialects; each passes every fixture that carries its artifact (246, 61, 57, 55 and 57). MongoDB, OpenSearch and the writer get an
-`error` answer until their features.
+dialects; each passes every fixture that carries its artifact (246, 61, 57, 55 and 57). **MongoDB** and **OpenSearch** (feature 022) compile too: a pipeline or a search body built as an ordered document, with the case, null,
+grouping, count, set-values and time-limit rules of the spec; they pass 232 and 231 fixtures. The writer gets an `error` answer until its feature.
 
 In front of the compiler sits the full request adapter (feature 020): the strict JSON reader, GridSchema validation, the AG Grid
 request parser (filters, dates, groups, export, set values) and the allowlist, limit and coercion stages. A request the stages
@@ -49,7 +49,7 @@ fails when query text is built from anything else.
 
 | Path | Holds |
 |---|---|
-| `src/craticula/` | the package: `jsonio` (strict JSON), `errors`, `limits`, `schema`, `ir`, `agrid/` (request parser), `stages`, `harness`, `sort`, `sql/` (dialects and the builder), `compiler`, `protocol`, `driver` |
+| `src/craticula/` | the package: `jsonio` (strict JSON), `errors`, `limits`, `schema`, `ir`, `agrid/` (request parser), `stages`, `harness`, `sort`, `sql/` (dialects and the builder), `mongo/`, `search/`, `backends`, `compiler`, `protocol`, `driver` |
 | `driver.py` | the launcher the runner starts; it adds `src` to the import path |
 | `tests/` | `unittest` tests, one class per scenario group |
 | `requirements-dev.txt` | the hash-pinned development tools (`mypy`, `coverage`, `jsonschema` for the tests, and their dependencies) |

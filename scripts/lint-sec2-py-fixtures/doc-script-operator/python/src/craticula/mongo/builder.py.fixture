@@ -1,0 +1,2 @@
+def stage():
+    return {"$where": "this.a == 1"}

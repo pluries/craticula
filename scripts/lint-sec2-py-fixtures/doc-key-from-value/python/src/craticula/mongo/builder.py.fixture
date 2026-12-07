@@ -1,0 +1,2 @@
+def match(request):
+    return {request.value: 1}

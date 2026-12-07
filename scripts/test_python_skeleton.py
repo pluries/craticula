@@ -75,6 +75,14 @@ class ThreatModelTests(unittest.TestCase):
             self.assertIn(needle, text)
         self.assertEqual(3, len(rows))
 
+    @unittest.skipUnless((ROOT / "docs").is_dir(), PRIVATE)
+    def test_022_the_threat_model_has_the_python_document_engine_rows(self):
+        rows = [line for line in self.MODEL.read_text(encoding="utf-8").splitlines() if "spec 022" in line and line.startswith(("| T13 ", "| D10 ", "| I10 "))]
+        text = " ".join(rows).lower()
+        for needle in ("tampering", "denial of service", "information disclosure", "script", "sec-2", "maxtimems"):
+            self.assertIn(needle, text)
+        self.assertEqual(3, len(rows))
+
 
 if __name__ == "__main__":
     unittest.main()

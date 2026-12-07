@@ -1,0 +1,3 @@
+def stage(request):
+    key = request.field
+    return {key: 1}
