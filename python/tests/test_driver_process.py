@@ -55,6 +55,13 @@ class DriverProcessTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual("é日本😀", json.loads(result.stdout.split(b"\n")[1].decode("utf-8"))["id"])
 
+    def test_a_lone_surrogate_escape_is_answered_and_the_session_goes_on(self) -> None:
+        bad = b'{"id":"s","backend":"postgres","schema":' + json.dumps(SCHEMA).encode() + b',"agGridRequest":{"sortModel":[{"colId":"\\ud800","sort":"asc"}]}}\n'
+        result = run_driver(bad + line("after"))
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(["s", "after"], [json.loads(entry)["id"] for entry in result.stdout.split(b"\n")[1:-1]])
+        self.assertIn(b"\\ud800", result.stdout)
+
     def test_a_line_that_is_not_utf8_stops_the_driver_with_a_reason(self) -> None:
         result = run_driver(b'{"id": "\xff"}\n')
         self.assertEqual(1, result.returncode)

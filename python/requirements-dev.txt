@@ -1,5 +1,5 @@
 # The locked development tools of python/ (feature 018, ADR-0018). Install with:
-#   python -m pip install --require-hashes --only-binary :all: -r requirements-dev.lock
+#   python -m pip install --require-hashes --only-binary :all: -r requirements-dev.txt
 # Every version was at least 14 days old on 2026-12-07; the hashes are PyPI's own, for every file of the release.
 # Regenerate by changing a pin and fetching the sha256 digests of that release from https://pypi.org/pypi/<name>/<version>/json.
 

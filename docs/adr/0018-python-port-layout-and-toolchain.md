@@ -24,7 +24,7 @@ it, and how those tools are locked. The TypeScript port answered the same questi
    with the first release. Nothing is built or published by this feature.
 5. **Dependencies**: zero runtime dependencies. The development tools are two (`mypy`, `coverage`) in a `dev` dependency group, each
    pinned to an exact version at least 14 days old; the limit is three.
-6. **Locking**: `requirements-dev.lock` pins every development package, with the SHA-256 of every wheel of the release, and is installed
+6. **Locking**: `requirements-dev.txt` (a `.txt` file, because Dependabot reads only `.txt` requirement files) pins every development package, with the SHA-256 of every wheel of the release, and is installed
    with `pip install --require-hashes --only-binary :all:`. That is the equivalent of `npm ci`: it installs exactly the locked files and
    fails when a version or a hash differs, because a tampered or re-uploaded release would otherwise install unnoticed. Dependabot's `pip` ecosystem proposes changes with the same 14-day cooldown as the others.
 7. **Tests and checks**: the standard library `unittest` runs the tests; `mypy --strict` type checks the package and its tests (0

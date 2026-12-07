@@ -218,7 +218,7 @@ jobs:
         working-directory: python
         run: |
           python -m venv .venv
-          .venv/bin/python -m pip install --require-hashes --only-binary :all: -r requirements-dev.lock
+          .venv/bin/python -m pip install --require-hashes --only-binary :all: -r requirements-dev.txt
 
       - name: Strict type check
         working-directory: python

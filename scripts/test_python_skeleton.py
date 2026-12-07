@@ -25,6 +25,14 @@ class DependabotTests(unittest.TestCase):
         self.assertRegex(block, r"(?m)^    cooldown:\n      default-days: 14$")
 
 
+    def test_US1_AS5_the_directory_holds_a_txt_requirements_file_with_hashes_which_is_what_dependabot_reads(self):
+        # Dependabot's pip updater reads *.txt and *.in requirement files only, and not [dependency-groups] of pyproject.toml (review finding, D-011).
+        lock = ROOT / "python" / "requirements-dev.txt"
+        self.assertTrue(lock.is_file())
+        self.assertIn("--hash=sha256:", lock.read_text(encoding="utf-8"))
+        self.assertEqual([], sorted((ROOT / "python").glob("requirements*.lock")))
+
+
 @unittest.skipUnless(ADR is not None and STACK.exists(), PRIVATE)
 class DecisionRecordTests(unittest.TestCase):
     def test_US1_AS4_the_adr_is_accepted_public_and_records_each_decision_with_its_reason(self):

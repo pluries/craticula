@@ -5,7 +5,7 @@ import io
 import json
 import unittest
 
-from craticula.compiler import MAX_SAFE_INTEGER, compile_request
+from craticula.compiler import INT32_MAX, compile_request
 from craticula.driver import run
 from craticula.errors import CompileError
 from craticula.schema import parse_schema
@@ -85,13 +85,38 @@ class RequestTests(unittest.TestCase):
     def test_a_field_that_is_not_sortable_is_refused(self) -> None:
         self.assertEqual("UnknownField", kind_of(SCHEMA, {"sortModel": [{"colId": "hidden", "sort": "asc"}]}))
 
-    def test_the_whole_number_rules_of_the_window(self) -> None:
-        accepted: list[tuple[object, object]] = [(0.0, 10.0), (0, 10), (5, 15)]
+    def test_the_window_members_are_32_bit_integers_as_in_the_csharp_reader(self) -> None:
+        accepted: list[tuple[object, object]] = [(0, 10), (5, 15), (INT32_MAX - 10, INT32_MAX)]
         for start, end in accepted:
             self.assertEqual("accepted", kind_of(SCHEMA, {"startRow": start, "endRow": end}), (start, end))
-        refused: list[tuple[object, object]] = [(0.5, 10), (None, 10), (0, None), (0, MAX_SAFE_INTEGER + 2), (-1, 5), (0, "10"), (False, 10), (0, 1.5), (0, float(MAX_SAFE_INTEGER) * 4)]
+        refused: list[tuple[object, object]] = [(0.0, 10.0), (1.0, 1e1), (0.5, 10), (None, 10), (0, None), (INT32_MAX + 1, INT32_MAX + 11), (-1, 5), (0, "10"), (False, 10), (0, 1.5), (5, 5)]
         for start, end in refused:
             self.assertEqual("InvalidRequest", kind_of(SCHEMA, {"startRow": start, "endRow": end}), (start, end))
+
+    def test_the_static_filter_is_refused_not_dropped(self) -> None:
+        schema = schema_with(staticFilter={"type": "comparison", "field": "id", "op": "eq", "value": {"type": "int64", "value": 7}})
+        self.assertEqual("Unsupported", kind_of(schema, {}))
+        self.assertEqual("accepted", kind_of(schema_with(staticFilter=None), {}))
+
+    def test_ignore_page_limit_is_refused_and_false_is_ignored(self) -> None:
+        self.assertEqual("LimitExceeded", kind_of(SCHEMA, {"startRow": 0, "endRow": 10, "ignorePageLimit": True}))
+        self.assertEqual("accepted", kind_of(SCHEMA, {"startRow": 0, "endRow": 10, "ignorePageLimit": False}))
+
+    def test_the_export_members_need_a_known_format_and_a_sensible_scope_and_columns(self) -> None:
+        cases: list[tuple[dict[str, object], str]] = [
+            ({"exportScope": "all"}, "InvalidRequest"),
+            ({"exportColumns": [{"colId": "id"}]}, "InvalidRequest"),
+            ({"exportFormat": "xlsx", "exportScope": "all"}, "InvalidRequest"),
+            ({"exportFormat": 7, "exportScope": "all"}, "InvalidRequest"),
+            ({"exportFormat": "csv", "exportScope": "all", "exportColumns": []}, "InvalidRequest"),
+            ({"exportFormat": "csv", "exportScope": "all", "startRow": "x", "endRow": 10}, "InvalidRequest"),
+            ({"exportFormat": "csv", "exportScope": "all", "startRow": 0}, "InvalidRequest"),
+            ({"exportFormat": "csv"}, "accepted"),
+        ]
+        for request, expected in cases:
+            with self.subTest(request=str(request)):
+                self.assertEqual(expected, kind_of(SCHEMA, request))
+        self.assertNotIn("LIMIT", compile_request(SCHEMA, {"exportFormat": "csv"}).sql)
 
     def test_the_other_unsupported_members_are_refused_and_empty_ones_are_ignored(self) -> None:
         for member, value in (("customFilters", {"a": 1}), ("valueCols", [{"id": "x"}]), ("pivotCols", [{"id": "x"}]), ("groupKeys", ["a"]), ("setValuesRequest", {"colId": "name"}), ("requestContext", {"now": "x"})):

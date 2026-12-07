@@ -15,7 +15,7 @@ Needs Python 3.11 or newer.
 cd python
 python -m venv .venv
 . .venv/bin/activate        # Windows: .venv\Scripts\activate
-python -m pip install --require-hashes --only-binary :all: -r requirements-dev.lock
+python -m pip install --require-hashes --only-binary :all: -r requirements-dev.txt
 python -m mypy                                          # strict type check
 python -m coverage run -m unittest discover -s tests -t .
 python -m coverage report                               # fails below 90% line and branch coverage
@@ -42,4 +42,4 @@ quoted by the one function `quote_identifier`; a column the schema does not decl
 | `src/craticula/` | the package: `jsonio` (strict JSON), `schema`, `sort`, `postgres`, `compiler`, `protocol`, `driver` |
 | `driver.py` | the launcher the runner starts; it adds `src` to the import path |
 | `tests/` | `unittest` tests, one class per scenario group |
-| `requirements-dev.lock` | the hash-pinned development tools (`mypy`, `coverage` and their dependencies) |
+| `requirements-dev.txt` | the hash-pinned development tools (`mypy`, `coverage` and their dependencies) |

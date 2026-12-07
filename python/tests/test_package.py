@@ -1,11 +1,37 @@
 from __future__ import annotations
 
+import re
+import sys
 import tomllib
 import unittest
+from importlib import metadata
 
 from craticula import SPEC_VERSION
 
 from .paths import PYTHON_DIR, REPO
+
+def normalise(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def parse_lock(text: str) -> dict[str, tuple[str, list[str]]]:
+    """The pins of a hash-pinned requirements file: name -> (version, [sha256]). A line that is not a pin, a hash or a comment fails the parse."""
+    pins: dict[str, tuple[str, list[str]]] = {}
+    current = ""
+    for raw in text.splitlines():
+        line = raw.strip().rstrip("\\").strip()
+        if line == "" or line.startswith("#"):
+            continue
+        if line.startswith("--hash=sha256:"):
+            pins[current][1].append(line.removeprefix("--hash=sha256:"))
+            continue
+        name, separator, version = line.partition("==")
+        if separator == "" or not re.fullmatch(r"[A-Za-z0-9_.-]+", name):
+            raise AssertionError(f"not a pin: {raw!r}")
+        current = name
+        pins[current] = (version, [])
+    return pins
+
 
 PYPROJECT = tomllib.loads((PYTHON_DIR / "pyproject.toml").read_text(encoding="utf-8"))
 
@@ -30,17 +56,24 @@ class PackageTests(unittest.TestCase):
     def test_FR_015_the_coverage_gate_is_at_least_ninety_percent(self) -> None:
         self.assertGreaterEqual(PYPROJECT["tool"]["coverage"]["report"]["fail_under"], 90)
 
-    def test_US1_AS6_the_lock_pins_every_package_exactly_with_hashes_and_matches_the_dev_group(self) -> None:
-        lock = (PYTHON_DIR / "requirements-dev.lock").read_text(encoding="utf-8")
-        names = [line.split("==")[0] for line in lock.splitlines() if "==" in line and not line.startswith("#")]
+    def test_US1_AS6_the_lock_pins_every_package_exactly_with_hashes_and_holds_the_dev_group(self) -> None:
+        pins = parse_lock((PYTHON_DIR / "requirements-dev.txt").read_text(encoding="utf-8"))
+        self.assertTrue(pins, "the lock file holds no pin")
+        for name, (version, hashes) in pins.items():
+            with self.subTest(package=name):
+                self.assertRegex(version, r"^\d+(\.\d+)+$")
+                self.assertTrue(hashes, "a pin without a hash")
+                for digest in hashes:
+                    self.assertRegex(digest, r"^[0-9a-f]{64}$")
         for pin in PYPROJECT["dependency-groups"]["dev"]:
-            self.assertIn(pin, lock)
-        self.assertEqual(len(names), len(set(names)))
-        blocks = [block for block in lock.split("\n\n") if "==" in block]
-        self.assertEqual([], [name for name in names if f"{name}==" not in lock])
-        self.assertGreaterEqual(lock.count("--hash=sha256:"), len(names))
-        self.assertEqual([], [line for line in lock.splitlines() if "==" in line and not line.startswith("#") and "--hash" not in line and not line.endswith("\\")])
-        self.assertTrue(blocks or names)
+            name, version = pin.split("==")
+            self.assertEqual(version, pins[name][0])
+
+    @unittest.skipUnless(sys.prefix != sys.base_prefix, "needs the virtual environment the locked tools are installed in")
+    def test_US1_AS6_the_lock_covers_exactly_what_is_installed_in_the_environment(self) -> None:
+        pins = {normalise(name) for name in parse_lock((PYTHON_DIR / "requirements-dev.txt").read_text(encoding="utf-8"))}
+        installed = {normalise(dist.metadata["Name"]) for dist in metadata.distributions()} - {"pip", "setuptools", "wheel", "craticula-python-skeleton"}
+        self.assertEqual(installed, pins)
 
     def test_US3_AS5_the_readme_says_the_driver_is_a_skeleton_covering_one_family(self) -> None:
         readme = (PYTHON_DIR / "README.md").read_text(encoding="utf-8")

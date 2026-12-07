@@ -108,9 +108,41 @@ class AnswerTests(unittest.TestCase):
 
 class UnanswerableTests(unittest.TestCase):
     def test_US2_AS5_a_line_without_a_readable_id_cannot_be_answered(self) -> None:
-        for line in ["not json", "[]", "{}", '{"id": 5}', '{"id": "a", "id": "b"}', "NaN", '{"id": "x", "n": 1e999}']:
+        for line in ["not json", "[]", "{}", '{"id": 5}', "NaN", '{"n": 1e999, "id": "late"}', '{"n": 1, "n": 2}']:
             with self.subTest(line=line):
                 self.assertIsInstance(answer_for(line), Unanswerable)
+
+
+class RefusedLineTests(unittest.TestCase):
+    def test_US2_AS5_a_line_the_strict_reader_refuses_is_answered_with_an_error_when_it_opens_with_a_readable_id(self) -> None:
+        deep = "[" * 5000
+        lines = [
+            '{"id": "dup", "agGridRequest": {"sortModel": [], "sortModel": []}}',
+            '{"id":"big","n":1e999}',
+            '{ "id" : "spaced" , "n": NaN}',
+            '{"id": "deep", "n": ' + deep + "}",
+            '{"id": "digits", "n": ' + "9" * 5000 + "}",
+        ]
+        for line in lines:
+            with self.subTest(line=line[:40]):
+                reply = answered(line)
+                self.assertEqual("InvalidRequest", reply["error"]["kind"])  # type: ignore[index]
+                self.assertIn(reply["id"], {"dup", "big", "spaced", "deep", "digits"})
+
+    def test_a_refused_line_with_an_escaped_id_echoes_the_decoded_id(self) -> None:
+        self.assertEqual("a\"b", answered('{"id": "a\\"b", "n": NaN}')["id"])
+
+    def test_a_refused_line_whose_id_literal_is_broken_cannot_be_answered(self) -> None:
+        for line in ['{"id": "abc', '{"id": "tab\tinside", "n": NaN}', '{"id" "x", "n": NaN}', '{"idx": "x", "n": NaN}', '{"id": 5, "n": NaN}', '  [{"id": "x"}] NaN']:
+            with self.subTest(line=line):
+                self.assertIsInstance(answer_for(line), Unanswerable)
+
+    def test_a_lone_surrogate_is_answered_as_an_escape_and_never_crashes_the_encoder(self) -> None:
+        reply = answered(request(agGridRequest={"startRow": 0, "endRow": 10, "sortModel": [{"colId": "\ud800", "sort": "asc"}]}))
+        self.assertEqual("UnknownField", reply["error"]["kind"])  # type: ignore[index]
+        outcome = answer_for(request(agGridRequest={"startRow": 0, "endRow": 10, "sortModel": [{"colId": "\ud800", "sort": "asc"}]}))
+        assert isinstance(outcome, Answer)
+        self.assertIn(b"\\ud800", outcome.line.encode("utf-8", errors="backslashreplace"))
 
 
 class JsonReaderTests(unittest.TestCase):

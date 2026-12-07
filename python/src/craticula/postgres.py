@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .errors import CompileError
+from .errors import INVALID_SCHEMA, CompileError
 from .sort import Direction, Nulls
 
 #: The case-insensitive collation of the PostgreSQL dialect (SEM-1), the same name the fixtures pin.
@@ -15,7 +15,7 @@ def quote_identifier(name: str) -> str:
     A double quote is doubled, and a NUL is refused because PostgreSQL cannot hold one.
     """
     if "\u0000" in name:
-        raise CompileError("InvalidSchema", "An identifier cannot contain a NUL character.")
+        raise CompileError(INVALID_SCHEMA, "An identifier cannot contain a NUL character.")
     return '"' + name.replace('"', '""') + '"'
 
 

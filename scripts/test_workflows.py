@@ -427,7 +427,7 @@ class PythonJobTests(unittest.TestCase):
 
     def test_US4_AS1_it_installs_the_locked_tools_with_hashes_type_checks_tests_and_runs_the_runner_on_the_driver(self):
         job = self.job()
-        self.assertIn("--require-hashes --only-binary :all: -r requirements-dev.lock", job)
+        self.assertIn("--require-hashes --only-binary :all: -r requirements-dev.txt", job)
         self.assertIn("-m mypy", job)
         self.assertIn("-m coverage run -m unittest discover -s tests -t .", job)
         self.assertIn("-m coverage report", job)

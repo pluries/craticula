@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .errors import CompileError
+from .errors import INVALID_SCHEMA, UNSUPPORTED, CompileError
 
 FIELD_TYPES = ("string", "int64", "decimal", "double", "boolean", "date", "datetime")
 
@@ -28,22 +28,22 @@ class GridSchema:
 
 def _require_text(value: object, what: str) -> str:
     if not isinstance(value, str) or value == "":
-        raise CompileError("InvalidSchema", f"{what} must be a non-empty string.")
+        raise CompileError(INVALID_SCHEMA, f"{what} must be a non-empty string.")
     return value
 
 
 def _parse_field(col_id: str, value: object) -> Field:
     if not isinstance(value, dict):
-        raise CompileError("InvalidSchema", f"Field '{col_id}' must be an object.")
+        raise CompileError(INVALID_SCHEMA, f"Field '{col_id}' must be an object.")
     field_type = value.get("type")
     if not isinstance(field_type, str) or field_type not in FIELD_TYPES:
-        raise CompileError("InvalidSchema", f"Field '{col_id}' has no declared type from {', '.join(FIELD_TYPES)}.")
+        raise CompileError(INVALID_SCHEMA, f"Field '{col_id}' has no declared type from {', '.join(FIELD_TYPES)}.")
     physical = value.get("physical")
     sql = physical.get("sql") if isinstance(physical, dict) else None
     if not isinstance(sql, dict):
-        raise CompileError("InvalidSchema", f"Field '{col_id}' has no physical.sql mapping.")
+        raise CompileError(INVALID_SCHEMA, f"Field '{col_id}' has no physical.sql mapping.")
     if "qualifiedColumn" in sql or "expression" in sql:
-        raise CompileError("Unsupported", f"Field '{col_id}' maps to a qualified column or an expression; this driver reads plain columns only.")
+        raise CompileError(UNSUPPORTED, f"Field '{col_id}' maps to a qualified column or an expression; this driver reads plain columns only.")
     text = value.get("text")
     return Field(
         type=field_type,
@@ -57,13 +57,15 @@ def _parse_field(col_id: str, value: object) -> Field:
 def parse_schema(value: object) -> GridSchema:
     """Reads the parts of a GridSchema (`spec/grid-schema.schema.json`) this skeleton compiles with."""
     if not isinstance(value, dict):
-        raise CompileError("InvalidSchema", "The schema must be a JSON object.")
+        raise CompileError(INVALID_SCHEMA, "The schema must be a JSON object.")
     source = _require_text(value.get("source"), "The schema's source")
     stable_key = _require_text(value.get("stableKey"), "The schema's stableKey")
+    if value.get("staticFilter") is not None:
+        raise CompileError(UNSUPPORTED, "The schema declares a staticFilter (SC-5); this driver does not apply one, so it refuses rather than drop the host's condition.")
     raw_fields = value.get("fields")
     if not isinstance(raw_fields, dict):
-        raise CompileError("InvalidSchema", "The schema's fields must be an object.")
+        raise CompileError(INVALID_SCHEMA, "The schema's fields must be an object.")
     fields = {col_id: _parse_field(col_id, raw) for col_id, raw in raw_fields.items()}
     if stable_key not in fields:
-        raise CompileError("InvalidSchema", f"The stableKey '{stable_key}' is not a declared field.")
+        raise CompileError(INVALID_SCHEMA, f"The stableKey '{stable_key}' is not a declared field.")
     return GridSchema(source=source, stable_key=stable_key, fields=fields)
