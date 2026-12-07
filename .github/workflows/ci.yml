@@ -235,3 +235,22 @@ jobs:
 
       - name: Conformance runner against the driver (rejections)
         run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#rejection"
+
+      - name: Conformance runner against the driver (postgres)
+        run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#postgres"
+
+      - name: Conformance runner against the driver (mssql)
+        run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#mssql"
+
+      - name: Conformance runner against the driver (mysql)
+        run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#mysql"
+
+      - name: Conformance runner against the driver (oracle)
+        run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#oracle"
+
+      - name: Conformance runner against the driver (sqlite)
+        run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#sqlite"
+
+      # SEC-2 for the Python query builders: only a placeholder, a quoted identifier or a constant may be spliced into query text.
+      - name: SEC-2 lint (Python query builders)
+        run: python3 scripts/lint-sec2-py.py

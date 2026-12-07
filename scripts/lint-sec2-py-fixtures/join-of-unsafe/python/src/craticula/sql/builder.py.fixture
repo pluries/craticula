@@ -1,0 +1,2 @@
+def build(dialect, names):
+    return "SELECT " + ", ".join(names) + " FROM t"

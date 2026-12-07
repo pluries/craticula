@@ -21,6 +21,7 @@ python -m coverage run -m unittest discover -s tests -t .
 python -m coverage report                               # fails below 90% line and branch coverage
 python ../conformance/run.py --driver "python3 driver.py" --only "sort-paging/*#postgres"
 python ../conformance/run.py --driver "python3 driver.py" --only "*#rejection"      # the 33 shared rejections
+python ../conformance/run.py --driver "python3 driver.py" --only "*#mssql"          # likewise postgres, mysql, oracle, sqlite
 ```
 
 The runner is the same one that grades the C# and TypeScript implementations (`conformance/run.py`, defined in
@@ -29,24 +30,26 @@ purpose.
 
 ## What the driver compiles
 
-An AG Grid request against a `GridSchema`, to a parameterised PostgreSQL query: sorting with SEM-1 case rules, SEM-3 null positions and
-SEM-6's stable-key tiebreak, paging as bound `LIMIT` and `OFFSET`, and the default export projection. Everything else (filters, grouping,
-other databases, the writer) gets an `error` answer.
+An AG Grid request against a `GridSchema`, to a parameterised query for **PostgreSQL, SQL Server, MySQL, Oracle or SQLite** (feature 021):
+filters, sorting with SEM-1 case rules, SEM-3 null positions and SEM-6's stable-key tiebreak, paging, grouping and aggregation, the
+count query of count mode, the set-values query, the export projection and the schema's static filter. The hello declares the five
+dialects; each passes every fixture that carries its artifact (246, 61, 57, 55 and 57). MongoDB, OpenSearch and the writer get an
+`error` answer until their features.
 
 In front of the compiler sits the full request adapter (feature 020): the strict JSON reader, GridSchema validation, the AG Grid
 request parser (filters, dates, groups, export, set values) and the allowlist, limit and coercion stages. A request the stages
 refuse is answered with the same `rejectedAt` and `reason` as the C# and TypeScript drivers; the driver declares the `rejection`
-capability, so the 33 shared rejection fixtures pass. Filters and groups are parsed and checked, then refused as unsupported by the
-SQL builder until the SQL compilers arrive.
+capability, so the 33 shared rejection fixtures pass.
 
 Values are always bound parameters. The only text of a request or schema that reaches the SQL is a column name the schema declares,
-quoted by the one function `quote_identifier`; a column the schema does not declare is refused.
+quoted by the dialect's one `quote_identifier`; a column the schema does not declare is refused. `python3 scripts/lint-sec2-py.py`
+fails when query text is built from anything else.
 
 ## Layout
 
 | Path | Holds |
 |---|---|
-| `src/craticula/` | the package: `jsonio` (strict JSON), `errors`, `limits`, `schema`, `ir`, `agrid/` (request parser), `stages`, `harness`, `sort`, `postgres`, `compiler`, `protocol`, `driver` |
+| `src/craticula/` | the package: `jsonio` (strict JSON), `errors`, `limits`, `schema`, `ir`, `agrid/` (request parser), `stages`, `harness`, `sort`, `sql/` (dialects and the builder), `compiler`, `protocol`, `driver` |
 | `driver.py` | the launcher the runner starts; it adds `src` to the import path |
 | `tests/` | `unittest` tests, one class per scenario group |
 | `requirements-dev.txt` | the hash-pinned development tools (`mypy`, `coverage`, `jsonschema` for the tests, and their dependencies) |

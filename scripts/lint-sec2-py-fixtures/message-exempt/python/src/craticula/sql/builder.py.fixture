@@ -1,0 +1,8 @@
+class CompileError(Exception):
+    pass
+
+
+def build(dialect, value):
+    if value is None:
+        raise CompileError(f"The value '{value}' is not allowed.")
+    return "SELECT 1"

@@ -67,6 +67,14 @@ class ThreatModelTests(unittest.TestCase):
             self.assertIn(needle, text)
         self.assertEqual(3, len(rows))
 
+    @unittest.skipUnless((ROOT / "docs").is_dir(), PRIVATE)
+    def test_021_the_threat_model_has_the_python_sql_compiler_rows(self):
+        rows = [line for line in self.MODEL.read_text(encoding="utf-8").splitlines() if "spec 021" in line and line.startswith(("| T12 ", "| D9 ", "| I9 "))]
+        text = " ".join(rows).lower()
+        for needle in ("tampering", "denial of service", "information disclosure", "bound parameter", "quote_identifier", "sec-2"):
+            self.assertIn(needle, text)
+        self.assertEqual(3, len(rows))
+
 
 if __name__ == "__main__":
     unittest.main()

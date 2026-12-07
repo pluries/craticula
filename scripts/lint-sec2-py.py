@@ -1,0 +1,366 @@
+#!/usr/bin/env python3
+"""SEC-2 lint for the Python SQL builders: only a placeholder, a quoted identifier or a constant may be spliced into query text
+(TRD SEC-2; feature 021, US4). The Python counterpart of scripts/lint-sec2.py and scripts/lint-sec2-ts.py, built on the `ast` module.
+
+Usage: lint-sec2-py.py [--root <repo>] [--allowlist <file>] [paths...]   (stdlib, Python 3.10+)
+
+Default scope: python/src/craticula/sql/**/*.py. Paths are files or folders relative to --root. Exit codes: 0 clean; 1 at least one
+finding or one stale allowlist entry, each finding printed as `file:line: SEC-2: <expression> - <why>`; 2 usage or environment error
+(a scope path missing or holding no Python file, a malformed allowlist, a file that does not parse: it fails closed).
+
+WHAT COUNTS AS QUERY TEXT. Every f-string, every `+` or `+=` next to a string, every `"..." % x` and every `"...".format(...)` in a
+scoped file. Exempt: a text that is an argument of an exception or of a message helper (`CompileError`, `_precondition`, ...), or that
+sits in a `raise`: an error message.
+
+WHEN A SPLICE IS SAFE. Checked by provenance, recursively, under this closed list:
+  - a string, number, boolean or None literal;
+  - an f-string whose own holes are all safe;
+  - a CONSTANT_CASE name, an index of one, or `CONSTANT.get(key, default)`: compile-time text;
+  - a call to a function or method declared in the scanned files, by name, when everything it returns is safe; or a method called on
+    the dialect, the sink, the bag or `self` (`dialect.quote_identifier(...)`, `sink.bind(...)`). `output_name` and `column_id`
+    return what the client named, so they are never safe; names that start with `escape`, `encode` or `normalize` are NOT safe:
+    escaping a value does not make it query text, binding it does;
+  - `a if c else b`, `a or b` whose branches are safe; a list or tuple of safe items; `sep.join(items)` with a constant separator
+    and safe items (a list or generator expression, or a name whose every assignment and `.append` argument is safe);
+  - a name whose every assignment (`=`, `+=`, a loop or tuple target, `.append`) is safe, unless the name is a parameter of the
+    function it is used in: a parameter comes from a caller, so it is a finding unless an allowlist entry vouches for it.
+Anything else is a finding: a parameter, a member of a runtime object (`request.value`), a call the scanner cannot see.
+
+ALLOWLIST (scripts/sec2-py-allowlist.txt), one entry per line, '#' comments:
+  `trust <file> | <expression> | <reason>`: a reviewed trust boundary, accepted as it stands. The key is the file and the exact
+    expression (`ast.unparse` form, whitespace collapsed). Only for a value that is not a user value: a quoting or placeholder
+    primitive's own input, a parameter that arrives quoted from the one caller that quotes it. A user value in query text is a
+    defect to fix, never an entry.
+  `skip-file <file> | <reason>`: the file builds no query text (bound values, escaping of bound values, names).
+An entry that matches nothing in the run fails it (exit 1), so the file cannot rot.
+"""
+import argparse
+import ast
+import re
+import sys
+from pathlib import Path
+
+DEFAULT_SCOPE = ["python/src/craticula/sql"]
+CONSTANT = re.compile(r"^_?[A-Z][A-Z0-9_]*$")
+TAINTED_PREFIXES = ("escape", "encode", "normalize", "_escape", "_encode", "_normalize")
+UNQUOTED_NAMES = {"output_name", "column_id"}
+DIALECT_RECEIVERS = {"dialect", "_dialect", "sink", "bag", "self"}
+# The methods of the dialect seam: when the scanned files do not define one (a fixture, a partial scope), a call on the dialect is still the seam.
+DIALECT_API = {"quote_identifier", "bind", "placeholder", "scalar", "substring", "set_membership", "sort_key", "paging", "row_limit"}
+MESSAGE_CALLS = {"CompileError", "_precondition", "_mismatch", "_invalid", "ValueError", "TypeError", "RuntimeError", "NotImplementedError"}
+
+
+class ScanError(Exception):
+    pass
+
+
+def collapse(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
+
+
+class Linter:
+    def __init__(self, root: Path, allowlist: list[tuple[str, ...]]) -> None:
+        self.root = root
+        self.trust = {(entry[1], entry[2]): False for entry in allowlist if entry[0] == "trust"}
+        self.skipped = {entry[1]: False for entry in allowlist if entry[0] == "skip-file"}
+        self.findings: list[tuple[str, int, str]] = []
+        self.functions: dict[str, list[tuple[str, ast.FunctionDef]]] = {}
+        self.trees: dict[str, ast.Module] = {}
+        self.parents: dict[int, ast.AST] = {}
+        self.returns_cache: dict[int, bool] = {}
+        self.file = ""
+
+    def add_file(self, relative: str, text: str) -> None:
+        try:
+            tree = ast.parse(text)
+        except SyntaxError as error:
+            raise ScanError(f"{relative}: does not parse ({error.msg}, line {error.lineno})") from error
+        self.trees[relative] = tree
+        for node in ast.walk(tree):
+            for child in ast.iter_child_nodes(node):
+                self.parents[id(child)] = node
+            if isinstance(node, ast.FunctionDef):
+                self.functions.setdefault(node.name, []).append((relative, node))
+
+    # -- provenance ---------------------------------------------------------------------------------------------------------
+    def enclosing_function(self, node: ast.AST) -> ast.FunctionDef | None:
+        current = self.parents.get(id(node))
+        while current is not None and not isinstance(current, ast.FunctionDef):
+            current = self.parents.get(id(current))
+        return current
+
+    @staticmethod
+    def parameters(function: ast.FunctionDef) -> set[str]:
+        arguments = function.args
+        return {a.arg for a in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]}
+
+    def trusted(self, node: ast.AST) -> bool:
+        key = (self.file, collapse(ast.unparse(node)))
+        if key in self.trust:
+            self.trust[key] = True
+            return True
+        return False
+
+    def assigned_values(self, name: str, function: ast.AST) -> list[ast.AST]:
+        values: list[ast.AST] = []
+        for node in ast.walk(function):
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    values.extend(self.bound_to(name, target, node.value))
+            elif isinstance(node, (ast.AugAssign, ast.AnnAssign)) and node.value is not None:
+                values.extend(self.bound_to(name, node.target, node.value))
+            elif isinstance(node, (ast.For, ast.comprehension)):
+                values.extend(self.bound_to(name, node.target, ast.Call(func=ast.Name(id="__loop__"), args=[node.iter], keywords=[])))
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("append", "extend", "insert"):
+                if isinstance(node.func.value, ast.Name) and node.func.value.id == name and node.args:
+                    values.append(node.args[-1])
+        return values
+
+    def bound_to(self, name: str, target: ast.AST, value: ast.AST) -> list[ast.AST]:
+        if isinstance(target, ast.Name):
+            return [value] if target.id == name else []
+        if isinstance(target, (ast.Tuple, ast.List)):
+            found: list[ast.AST] = []
+            for index, element in enumerate(target.elts):
+                if isinstance(value, ast.Tuple) and len(value.elts) == len(target.elts):
+                    found.extend(self.bound_to(name, element, value.elts[index]))
+                elif isinstance(element, ast.Name) and element.id == name:
+                    found.append(ast.Subscript(value=value, slice=ast.Constant(value=index)))
+            return found
+        return []
+
+    def returns_safe(self, relative: str, function: ast.FunctionDef) -> bool:
+        key = id(function)
+        if key in self.returns_cache:
+            return self.returns_cache[key]
+        self.returns_cache[key] = True  # a recursive call is assumed safe while its own body decides
+        saved = self.file
+        self.file = relative
+        try:
+            result = all(self.safe(node.value) for node in ast.walk(function) if isinstance(node, ast.Return) and node.value is not None)
+        finally:
+            self.file = saved
+        self.returns_cache[key] = result
+        return result
+
+    def safe(self, node: ast.AST) -> bool:
+        if self.trusted(node):
+            return True
+        if isinstance(node, ast.Constant):
+            return True
+        if isinstance(node, ast.JoinedStr):
+            return all(self.safe(part.value) for part in node.values if isinstance(part, ast.FormattedValue))
+        if isinstance(node, ast.Name):
+            return self.safe_name(node)
+        if isinstance(node, ast.Subscript):
+            if isinstance(node.value, ast.Name) and CONSTANT.match(node.value.id):
+                return True
+            return self.safe_projection(node)
+        if isinstance(node, ast.IfExp):
+            return self.safe(node.body) and self.safe(node.orelse)
+        if isinstance(node, ast.BoolOp):
+            return all(self.safe(value) for value in node.values)
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            return self.safe(node.left) and self.safe(node.right)
+        if isinstance(node, (ast.List, ast.Tuple)):
+            return all(self.safe(element) for element in node.elts)
+        if isinstance(node, (ast.ListComp, ast.GeneratorExp)):
+            return self.safe(node.elt)
+        if isinstance(node, ast.Call):
+            return self.safe_call(node)
+        return False
+
+    def safe_projection(self, node: ast.Subscript) -> bool:
+        """`call(...)[i]` or `name[i]` from a tuple-unpacking target: the i-th item of what the function returns."""
+        index = node.slice.value if isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, int) else None
+        source = node.value
+        if index is None:
+            return False
+        if isinstance(source, ast.Call) and isinstance(source.func, ast.Name) and source.func.id in self.functions:
+            for relative, function in self.functions[source.func.id]:
+                saved, self.file = self.file, relative
+                try:
+                    returns = [n.value for n in ast.walk(function) if isinstance(n, ast.Return) and n.value is not None]
+                    if not returns or not all(isinstance(r, ast.Tuple) and index < len(r.elts) and self.safe(r.elts[index]) for r in returns):
+                        return False
+                finally:
+                    self.file = saved
+            return True
+        return False
+
+    def safe_name(self, node: ast.Name) -> bool:
+        if CONSTANT.match(node.id):
+            return True
+        function = self.enclosing_function(node)
+        if function is None:
+            return False
+        if node.id in self.parameters(function):
+            return False
+        values = self.assigned_values(node.id, function)
+        if not values:
+            return False
+        for value in values:
+            if isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id == "__loop__":
+                return False
+            if not self.safe(value):
+                return False
+        return True
+
+    def safe_call(self, node: ast.Call) -> bool:
+        func = node.func
+        if isinstance(func, ast.Name):
+            if func.id in UNQUOTED_NAMES or func.id.startswith(TAINTED_PREFIXES):
+                return False
+            return func.id in self.functions and all(self.returns_safe(relative, f) for relative, f in self.functions[func.id])
+        if not isinstance(func, ast.Attribute):
+            return False
+        method = func.attr
+        if method in UNQUOTED_NAMES or method.startswith(TAINTED_PREFIXES):
+            return False
+        receiver = func.value
+        if isinstance(receiver, ast.Name) and CONSTANT.match(receiver.id) and method == "get":
+            return all(self.safe(argument) for argument in node.args[1:])
+        if method == "join" and isinstance(receiver, ast.Constant) and isinstance(receiver.value, str) and len(node.args) == 1:
+            return self.safe_items(node.args[0])
+        on_dialect = (isinstance(receiver, ast.Name) and receiver.id in DIALECT_RECEIVERS) or (
+            isinstance(receiver, ast.Attribute) and receiver.attr in DIALECT_RECEIVERS
+        )
+        if on_dialect and method in self.functions:
+            return all(self.returns_safe(relative, f) for relative, f in self.functions[method])
+        return on_dialect and method in DIALECT_API
+
+    def safe_items(self, node: ast.AST) -> bool:
+        if isinstance(node, ast.Name):
+            function = self.enclosing_function(node)
+            if function is None or node.id in self.parameters(function):
+                return False
+            values = self.assigned_values(node.id, function)
+            return bool(values) and all(self.safe_items(value) if isinstance(value, (ast.List, ast.ListComp, ast.GeneratorExp)) else self.safe(value) for value in values)
+        return self.safe(node)
+
+    # -- query text sites ---------------------------------------------------------------------------------------------------
+    def exempt(self, node: ast.AST) -> bool:
+        current = self.parents.get(id(node))
+        while current is not None:
+            if isinstance(current, ast.Raise):
+                return True
+            if isinstance(current, ast.Call):
+                name = current.func.id if isinstance(current.func, ast.Name) else current.func.attr if isinstance(current.func, ast.Attribute) else ""
+                if name in MESSAGE_CALLS:
+                    return True
+            current = self.parents.get(id(current))
+        return False
+
+    def report(self, node: ast.AST, expression: ast.AST, why: str) -> None:
+        self.findings.append((self.file, getattr(node, "lineno", 0), f"{collapse(ast.unparse(expression))} - {why}"))
+
+    def scan(self, relative: str) -> None:
+        self.file = relative
+        for node in ast.walk(self.trees[relative]):
+            if isinstance(node, ast.JoinedStr) and not self.exempt(node) and not isinstance(self.parents.get(id(node)), ast.FormattedValue):
+                for part in node.values:
+                    if isinstance(part, ast.FormattedValue) and not self.safe(part.value):
+                        self.report(node, part.value, "interpolated into query text and not a placeholder, a quoted identifier or a constant")
+            elif isinstance(node, (ast.BinOp, ast.AugAssign)) and not self.exempt(node):
+                self.scan_concatenation(node)
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format" and not self.exempt(node):
+                if isinstance(node.func.value, (ast.Constant, ast.JoinedStr)):
+                    self.report(node, node, "str.format builds query text from its arguments; use a placeholder or a quoted identifier")
+
+    def scan_concatenation(self, node: ast.AST) -> None:
+        if isinstance(node, ast.AugAssign):
+            if isinstance(node.op, ast.Add) and not self.safe(node.value) and self.is_text(node.value, node.target):
+                self.report(node, node.value, "concatenated into query text and not a placeholder, a quoted identifier or a constant")
+            return
+        assert isinstance(node, ast.BinOp)
+        if self.trusted(node):
+            return
+        if isinstance(node.op, ast.Mod) and isinstance(node.left, (ast.Constant, ast.JoinedStr)) and isinstance(getattr(node.left, "value", ""), str):
+            self.report(node, node, "%-formatting builds query text from its operands; use a placeholder or a quoted identifier")
+        elif isinstance(node.op, ast.Add) and not isinstance(self.parents.get(id(node)), ast.BinOp):
+            operands = self.operands(node)
+            if not any(isinstance(operand, (ast.JoinedStr, ast.Constant)) and isinstance(getattr(operand, "value", ""), str) for operand in operands):
+                return
+            for operand in operands:
+                if not self.safe(operand):
+                    self.report(node, operand, "concatenated into query text and not a placeholder, a quoted identifier or a constant")
+
+    def operands(self, node: ast.AST) -> list[ast.AST]:
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            return [*self.operands(node.left), *self.operands(node.right)]
+        return [node]
+
+    def is_text(self, value: ast.AST, target: ast.AST) -> bool:
+        return isinstance(value, (ast.Constant, ast.JoinedStr, ast.Call, ast.Name)) and not isinstance(target, ast.Subscript)
+
+
+def read_allowlist(path: Path | None) -> list[tuple[str, ...]]:
+    if path is None:
+        return []
+    entries: list[tuple[str, ...]] = []
+    for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        line = raw.strip()
+        if line == "" or line.startswith("#"):
+            continue
+        kind, _, rest = line.partition(" ")
+        parts = [part.strip() for part in rest.split(" | ")]
+        if kind == "trust" and len(parts) == 3 and all(parts):
+            entries.append((kind, parts[0], collapse(parts[1]), parts[2]))
+        elif kind == "skip-file" and len(parts) == 2 and all(parts):
+            entries.append((kind, parts[0], parts[1]))
+        else:
+            raise ScanError(f"{path.name}:{number}: not a valid entry (`trust <file> | <expression> | <reason>` or `skip-file <file> | <reason>`)")
+    return entries
+
+
+def collect(root: Path, scope: list[str]) -> list[str]:
+    files: list[str] = []
+    for item in scope:
+        target = root / item
+        if target.is_file():
+            found = [target]
+        elif target.is_dir():
+            found = sorted([*target.rglob("*.py"), *target.rglob("*.py.fixture")])
+        else:
+            raise ScanError(f"{item}: no such file or folder")
+        if not found:
+            raise ScanError(f"{item}: holds no Python file")
+        files.extend(path.relative_to(root).as_posix() for path in found)
+    return files
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
+    parser.add_argument("--allowlist", type=Path, default=Path(__file__).resolve().parent / "sec2-py-allowlist.txt")
+    parser.add_argument("paths", nargs="*")
+    args = parser.parse_args(argv)
+    try:
+        allowlist = read_allowlist(args.allowlist if args.allowlist.is_file() else None)
+        linter = Linter(args.root, allowlist)
+        files = collect(args.root, args.paths or DEFAULT_SCOPE)
+        scanned = [name for name in files if name not in linter.skipped]
+        for name in files:
+            if name in linter.skipped:
+                linter.skipped[name] = True
+            else:
+                linter.add_file(name, (args.root / name).read_text(encoding="utf-8"))
+        for name in scanned:
+            linter.scan(name)
+    except (ScanError, OSError, UnicodeDecodeError) as error:
+        print(f"lint-sec2-py: {error}", file=sys.stderr)
+        return 2
+    for name, line, message in sorted(set(linter.findings)):
+        print(f"{name}:{line}: SEC-2: {message}")
+    stale = [f"trust {file} | {expression}" for (file, expression), used in linter.trust.items() if not used]
+    stale += [f"skip-file {file}" for file, used in linter.skipped.items() if not used]
+    for entry in stale:
+        print(f"stale allowlist entry (matches nothing): {entry}")
+    if linter.findings or stale:
+        return 1
+    print(f"PASS: SEC-2 lint (Python), {len(scanned)} files, {len(linter.skipped) and sum(1 for used in linter.skipped.values() if used)} skipped")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

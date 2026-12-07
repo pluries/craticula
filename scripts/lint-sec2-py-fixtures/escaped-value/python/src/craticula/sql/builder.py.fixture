@@ -1,0 +1,6 @@
+def escape_value(value):
+    return value.replace("'", "''")
+
+
+def build(dialect, value):
+    return f"SELECT * FROM t WHERE c = '{escape_value(value)}'"

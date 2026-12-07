@@ -1,0 +1,43 @@
+# SEC-2 lint allowlist for the Python SQL builders (scripts/lint-sec2-py.py): the reviewed trust boundaries.
+#
+# Two kinds of entry, one per line ('#' starts a comment):
+#   trust <file> | <expression> | <reason>   the exact expression (ast.unparse form) is accepted as it stands in that file
+#   skip-file <file> | <reason>               the file builds no query text
+#
+# Add an entry only for a value that is NOT a user value: a quoting or placeholder primitive's own input, a parameter that
+# arrives already quoted from the one function that quotes it, or text that never reaches a query. A user value in query text
+# is a SEC-2 defect to fix, never an entry here. An entry that matches nothing in the run fails it, so this file cannot rot.
+
+# -- Files that build no query text.
+skip-file python/src/craticula/sql/values.py | builds the text of a bound datetime value and error messages; the result is a parameter, never query text (SEM-4)
+skip-file python/src/craticula/sql/escape.py | escapes a pattern value that is bound as a parameter; escaping does not make it query text (SEM-7, SQL-5)
+skip-file python/src/craticula/sql/grouping.py | builds the output names of aggregates and error messages; a name reaches SQL only through quote_identifier in the builder (AGG-2)
+
+# -- SQL-1 quoting primitives: the one place an identifier meets its delimiter, which each dialect doubles.
+trust python/src/craticula/sql/postgres.py | identifier.replace('"', '""') | the quoting primitive doubles '"' inside "..." (SQL-1)
+trust python/src/craticula/sql/sqlite.py | identifier.replace('"', '""') | the quoting primitive doubles '"' inside "..." (SQL-1)
+trust python/src/craticula/sql/oracle.py | identifier.replace('"', '""') | the quoting primitive doubles '"' inside "..." (SQL-1)
+trust python/src/craticula/sql/mysql.py | identifier.replace('`', '``') | the quoting primitive doubles '`' inside `...` (SQL-1)
+trust python/src/craticula/sql/mssql.py | identifier.replace(']', ']]') | the quoting primitive doubles ']' inside [...] (SQL-1)
+
+# -- Placeholder primitives: an ordinal the parameter bag counts, never a value (the value went to the parameter list).
+trust python/src/craticula/sql/postgres.py | ordinal + 1 | the 1-based number of $n, from the bag's own parameter count (SEC-2)
+trust python/src/craticula/sql/mssql.py | ordinal + 1 | the 1-based number of @pn, from the bag's own parameter count (SEC-2)
+trust python/src/craticula/sql/oracle.py | ordinal + 1 | the 1-based number of :pn, from the bag's own parameter count (SEC-2)
+
+# -- Parameters that arrive already quoted or bound from the one function that makes them: the dialect's column, the sink's placeholder.
+trust python/src/craticula/sql/builder.py | column | a parameter that every caller takes from _column_of or an aggregate call: quoted by the dialect (SQL-1)
+trust python/src/craticula/sql/postgres.py | column | a column the builder quoted with quote_identifier (SQL-1)
+trust python/src/craticula/sql/mssql.py | column | a column the builder quoted with quote_identifier (SQL-1)
+trust python/src/craticula/sql/mysql.py | column | a column the builder quoted with quote_identifier (SQL-1)
+trust python/src/craticula/sql/oracle.py | column | a column the builder quoted with quote_identifier (SQL-1)
+trust python/src/craticula/sql/sqlite.py | column | a column the builder quoted with quote_identifier (SQL-1)
+trust python/src/craticula/sql/postgres.py | placeholder | the text sink.bind returned: a placeholder (SEC-2)
+trust python/src/craticula/sql/mssql.py | placeholder | the text sink.bind returned: a placeholder (SEC-2)
+trust python/src/craticula/sql/mysql.py | placeholder | the text sink.bind returned: a placeholder (SEC-2)
+trust python/src/craticula/sql/oracle.py | placeholder | the text sink.bind returned: a placeholder (SEC-2)
+trust python/src/craticula/sql/sqlite.py | placeholder | the text sink.bind returned: a placeholder (SEC-2)
+
+# -- A parameter of a local helper that wraps the dialect's own output.
+trust python/src/craticula/sql/builder.py | predicate | the parameter of `inclusive`, which every caller fills with text a dialect method or _scalar returned (SEC-2)
+trust python/src/craticula/sql/sqlite.py | character | builds the GLOB pattern of a value that is bound as a parameter, never query text (SEM-7)

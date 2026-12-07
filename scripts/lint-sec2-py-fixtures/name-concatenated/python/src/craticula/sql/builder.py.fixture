@@ -1,0 +1,3 @@
+def build(dialect, name):
+    column = dialect.quote_identifier(name)
+    return "SELECT " + name + " FROM t ORDER BY " + column

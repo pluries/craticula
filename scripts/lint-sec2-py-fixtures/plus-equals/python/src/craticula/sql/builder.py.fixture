@@ -1,0 +1,4 @@
+def build(dialect, extra):
+    sql = "SELECT * FROM t"
+    sql += extra
+    return sql
