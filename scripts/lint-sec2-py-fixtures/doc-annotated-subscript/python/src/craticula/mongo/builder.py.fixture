@@ -1,0 +1,4 @@
+def stage(request):
+    body: dict = {}
+    body[request.key]: int = 1
+    return body

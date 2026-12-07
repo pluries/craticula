@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field as dataclass_field, replace
-from typing import Any
+from typing import Any, cast
 
 from ..errors import INVALID_REQUEST, CompileError
 from ..ir import AggregationIr, ComparisonIr, FilterNodeIr, GroupSpecIr, PageIr, SortItemIr
@@ -134,7 +134,7 @@ def _require_value(node: ComparisonIr) -> dict[str, Any]:
     value = node.get("value")
     if value is None:
         raise _failure(f"Operator '{node['op']}' on field '{node['field'][:64]}' requires 'value'.")
-    return dict(value)
+    return cast(dict[str, Any], value)
 
 
 def _scalar(path: str, field: Field, field_name: str, op: str, value: dict[str, Any], context: Context) -> Doc:

@@ -1,0 +1,2 @@
+def stage(request):
+    return {"$match": 1} | request.extra

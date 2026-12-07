@@ -1,0 +1,2 @@
+def stage(request):
+    return {k: 1 for k in request.names}

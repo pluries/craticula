@@ -45,20 +45,39 @@ trust python/src/craticula/sql/sqlite.py | f'[{character}]' | builds the GLOB pa
 # -- The document builders (MongoDB, search): a value travels as a member value; only a name the schema declared, a closed-set operator or
 #    an alias the stages pattern-checked may be a key. The gates are the functions where a request's name meets the schema.
 gate python/src/craticula/mongo/builder.py::_path_of | _field_of refuses a name the GridSchema does not declare; the result is the field's own mongoPath or that declared name
-gate python/src/craticula/search/builder.py::_require_aggregation_name | the column is a declared field (the allowlist stage ran); the function refuses the characters both engines reject in an aggregation name
-trust python/src/craticula/mongo/builder.py | path | a parameter every caller fills with _path_of(...): a declared mongoPath or field name
+trust python/src/craticula/mongo/builder.py::_blank | path | a parameter every caller fills with _path_of(...): a declared mongoPath or field name
+trust python/src/craticula/mongo/builder.py::_null_inclusive | path | a parameter every caller fills with _path_of(...): a declared mongoPath or field name
+trust python/src/craticula/mongo/builder.py::_range_condition | path | a parameter every caller fills with _path_of(...): a declared mongoPath or field name
+trust python/src/craticula/mongo/builder.py::_reference | path | a parameter every caller fills with _path_of(...): a declared mongoPath or field name
+trust python/src/craticula/mongo/builder.py::_scalar | path | a parameter every caller fills with _path_of(...): a declared mongoPath or field name
+trust python/src/craticula/mongo/builder.py::_set_condition | path | a parameter every caller fills with _path_of(...): a declared mongoPath or field name
+trust python/src/craticula/mongo/builder.py::_substring | path | a parameter every caller fills with _path_of(...): a declared mongoPath or field name
 trust python/src/craticula/mongo/builder.py::_projection | name | walks the export columns or the schema's own field names, which the allowlist stage checked
-trust python/src/craticula/mongo/builder.py::_group_stage | output | an aggregation alias that matches the identifier pattern (checked by the stages) or `<declared field>_<function>`
-trust python/src/craticula/mongo/builder.py | '$' + func | `func` is one of sum, min, max, avg: a closed set the IR schema enforces
-trust python/src/craticula/mongo/builder.py | key.bucket | a null-bucket name built from a declared field name or an alias the stages pattern-checked (MDB-8)
-trust python/src/craticula/mongo/builder.py | key.path | a declared mongoPath, a declared field name, or an alias the stages pattern-checked (MDB-8)
-trust python/src/craticula/mongo/builder.py::_sort_stages | exact | the sort key's exact-tiebreaker field name from _sort_plan (MDB-10)
-trust python/src/craticula/search/builder.py | target.raw | a name from the field's own physical.search mapping, or the declared name (OSE-6)
-trust python/src/craticula/search/builder.py | target.keyword | a name from the field's own physical.search mapping, or the declared name (OSE-6)
-trust python/src/craticula/search/builder.py | target.normalized | the field's own physical.search.normalizedSubField (OSE-6)
-trust python/src/craticula/search/builder.py | plan.group_column | the group column resolved from the IR, whose names the allowlist stage checked against the schema
-trust python/src/craticula/search/builder.py | node['op'] | a range operator (gt, gte, lt, lte) the comparison dispatch has already narrowed to a closed set
+trust python/src/craticula/mongo/builder.py::_accumulator | '$' + func | `func` is one of sum, min, max, avg: a closed set the IR schema enforces
+trust python/src/craticula/mongo/builder.py::_claim | key.bucket | a null-bucket name built from a declared field name or an alias the stages pattern-checked (MDB-8)
+trust python/src/craticula/mongo/builder.py::_sort_stages | key.bucket | a null-bucket name built from a declared field name or an alias the stages pattern-checked (MDB-8)
+trust python/src/craticula/mongo/builder.py::_sort_stages | key.path | a declared mongoPath, a declared field name, or an alias the stages pattern-checked (MDB-8)
+trust python/src/craticula/search/builder.py::_group_field_target | target.raw | a name from the field's own physical.search mapping, or the declared name (OSE-6)
+trust python/src/craticula/search/builder.py::_ordering_target | target.raw | a name from the field's own physical.search mapping, or the declared name (OSE-6)
+trust python/src/craticula/search/builder.py::_set_condition | target.raw | a name from the field's own physical.search mapping, or the declared name (OSE-6)
+trust python/src/craticula/search/builder.py::_substring_condition | target.raw | a name from the field's own physical.search mapping, or the declared name (OSE-6)
+trust python/src/craticula/search/builder.py::_term | target.raw | a name from the field's own physical.search mapping, or the declared name (OSE-6)
+trust python/src/craticula/search/builder.py::_blank | target.keyword | a name from the field's own physical.search mapping, or the declared name (OSE-6)
+trust python/src/craticula/search/builder.py::_group_field_target | target.keyword | a name from the field's own physical.search mapping, or the declared name (OSE-6)
+trust python/src/craticula/search/builder.py::_ordering_target | target.keyword | a name from the field's own physical.search mapping, or the declared name (OSE-6)
+trust python/src/craticula/search/builder.py::_set_condition | target.keyword | a name from the field's own physical.search mapping, or the declared name (OSE-6)
+trust python/src/craticula/search/builder.py::_substring_condition | target.keyword | a name from the field's own physical.search mapping, or the declared name (OSE-6)
+trust python/src/craticula/search/builder.py::_term | target.keyword | a name from the field's own physical.search mapping, or the declared name (OSE-6)
+trust python/src/craticula/search/builder.py::_ordering_target | target.normalized | the field's own physical.search.normalizedSubField (OSE-6)
+trust python/src/craticula/search/builder.py::_body_of | plan.group_column | the group column resolved from the IR, whose names the allowlist stage checked against the schema
+trust python/src/craticula/search/builder.py::_range_condition | node['op'] | a range operator (gt, gte, lt, lte) the comparison dispatch has already narrowed to a closed set
 trust python/src/craticula/search/builder.py::_metrics | output | an aggregation alias that matches the identifier pattern (checked by the stages) or a legal default name (_require_output_name)
-trust python/src/craticula/mongo/builder.py | name | the parameter of _stage, which every caller fills with a fixed operator name such as "$match"
-trust python/src/craticula/search/builder.py | key | the parameter of _term_of, which every caller fills with the field's own target.keyword or target.raw
-trust python/src/craticula/search/builder.py | group_column | the group column of the level, from the IR whose names the allowlist stage checked against the schema
+trust python/src/craticula/mongo/builder.py::_stage | name | the parameter of _stage, which every caller fills with a fixed operator name such as "$match"
+trust python/src/craticula/search/builder.py::_term_of | key | the parameter of _term_of, which every caller fills with the field's own target.keyword or target.raw
+trust python/src/craticula/search/builder.py::_grouped_aggregations | group_column | the group column of the level, from the IR whose names the allowlist stage checked against the schema
+trust python/src/craticula/search/builder.py::_require_aggregation_name | col_id | the parameter of _require_aggregation_name, which both callers fill with a group column or the set-values column that the allowlist stage checked against the schema
+trust python/src/craticula/search/builder.py::_fields_in | node['field'] | collects the IR's field names (checked by the allowlist stage) into an internal ordered set, not into the artifact
+trust python/src/craticula/mongo/builder.py::_fields_in | node['field'] | collects the IR's field names (checked by the allowlist stage) into an internal ordered set, not into the artifact
+trust python/src/craticula/mongo/builder.py::_group_stage | output_name(aggregation) | an aggregation's output name: its alias, which the stages pattern-checked, or `<declared field>_<function>` (AGG-2)
+trust python/src/craticula/mongo/builder.py::_sort_stages | key.exact_field | `__<declared field>ExactKey`, built in _sort_plan from the sort key's declared field (MDB-10)
+trust python/src/craticula/search/builder.py::build_set_values | request.col_id | the set-values column, which the allowlist stage checked against the schema

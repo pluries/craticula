@@ -1,0 +1,4 @@
+def stage(request):
+    body = {}
+    body.setdefault(request.key, 1)
+    return body

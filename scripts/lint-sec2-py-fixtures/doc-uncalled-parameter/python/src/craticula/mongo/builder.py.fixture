@@ -1,0 +1,2 @@
+def probe(path):
+    return {path: 1}

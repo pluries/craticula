@@ -142,10 +142,44 @@ class DocumentRules(unittest.TestCase):
             with self.subTest(case=case):
                 result = lint(case)
                 self.assertEqual(1, result.returncode, result.stdout)
-                self.assertIn("script or write operator", result.stdout)
+                self.assertIn("script, write or cross-collection operator", result.stdout)
 
     def test_a_document_builder_with_constant_keys_and_a_loop_over_constants_is_clean(self):
         self.assertEqual(0, lint("doc-clean").returncode, lint("doc-clean").stdout)
+
+    def test_every_python_way_of_writing_a_key_is_a_sink(self):
+        for case in ("doc-dict-comprehension", "doc-dict-call", "doc-dict-fromkeys", "doc-update", "doc-setdefault", "doc-merge-operator", "doc-merge-expression", "doc-annotated-subscript"):
+            with self.subTest(case=case):
+                result = lint(case)
+                self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+
+    def test_a_script_operator_built_by_concatenation_and_a_cross_collection_stage_are_findings(self):
+        for case in ("doc-operator-concatenated", "doc-lookup-stage"):
+            with self.subTest(case=case):
+                result = lint(case)
+                self.assertEqual(1, result.returncode, result.stdout)
+                self.assertIn("cross-collection operator", result.stdout)
+
+    def test_a_scoped_entry_for_a_local_name_needs_the_name_to_walk_names_not_to_read_a_runtime_object(self):
+        result = lint("doc-scoped-local-rebound", allowlist=FIXTURES / "doc-scoped-local-rebound.allowlist.txt")
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("name", result.stdout)
+
+    def test_a_scoped_entry_does_not_vouch_for_the_same_text_in_another_function(self):
+        result = lint("doc-scope-elsewhere", allowlist=FIXTURES / "doc-scope-elsewhere.allowlist.txt")
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("request.field", result.stdout)
+
+    def test_a_vouched_parameter_of_a_function_nothing_calls_is_refused(self):
+        result = lint("doc-uncalled-parameter", allowlist=FIXTURES / "doc-uncalled-parameter.allowlist.txt")
+        self.assertEqual(1, result.returncode, result.stdout)
+
+    def test_a_type_annotation_union_is_not_a_document_merge(self):
+        self.assertEqual(0, lint("doc-annotation-union").returncode, lint("doc-annotation-union").stdout)
+
+    def test_a_dict_literal_is_not_a_safe_hole_in_query_text(self):
+        result = lint("dict-hole")
+        self.assertEqual(1, result.returncode, result.stdout)
 
     def test_a_vouched_for_key_parameter_still_needs_a_safe_argument_at_the_call(self):
         result = lint("doc-trusted-helper-argument", allowlist=FIXTURES / "doc-trusted-helper-argument.allowlist.txt")

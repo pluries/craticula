@@ -52,7 +52,11 @@ DIALECT_RECEIVERS = {"dialect", "_dialect", "sink", "bag", "self"}
 # The methods of the dialect seam: when the scanned files do not define one (a fixture, a partial scope), a call on the dialect is still the seam.
 DIALECT_API = {"quote_identifier", "bind", "placeholder", "scalar", "substring", "set_membership", "sort_key", "paging", "row_limit"}
 # Server-side script and write operators: a compile-only library has no use for them, and a value reaching one would run as code.
-FORBIDDEN_OPERATORS = {"$where", "$function", "$accumulator", "$out", "$merge", "script", "script_score", "scripted_metric", "script_fields"}
+# `$lookup`, `$unionWith` and `$graphLookup` read another collection, which the schema's `source` does not name.
+FORBIDDEN_OPERATORS = {
+    "$where", "$function", "$accumulator", "$out", "$merge", "$lookup", "$unionWith", "$graphLookup",
+    "script", "script_score", "scripted_metric", "script_fields",
+}
 MESSAGE_CALLS = {"CompileError", "_precondition", "_mismatch", "_invalid", "ValueError", "TypeError", "RuntimeError", "NotImplementedError"}
 
 
@@ -74,9 +78,11 @@ class Linter:
         self.functions: dict[str, list[tuple[str, ast.FunctionDef]]] = {}
         self.trees: dict[str, ast.Module] = {}
         self.parents: dict[int, ast.AST] = {}
-        self.returns_cache: dict[int, bool] = {}
+        self.returns_cache: dict[tuple[int, bool], bool] = {}
         self.module_constants: set[str] = set()
         self.consumed: dict[int, set[str]] = {}
+        self.document_mode = False
+        self.called: set[str] = set()
         self.visiting: set[tuple[int, str]] = set()
         self.file = ""
 
@@ -98,6 +104,9 @@ class Linter:
                 self.parents[id(child)] = node
             if isinstance(node, ast.FunctionDef):
                 self.functions.setdefault(node.name, []).append((relative, node))
+            elif isinstance(node, ast.Call):
+                callee = node.func
+                self.called.add(callee.id if isinstance(callee, ast.Name) else callee.attr if isinstance(callee, ast.Attribute) else "")
 
     # -- provenance ---------------------------------------------------------------------------------------------------------
     def enclosing_function(self, node: ast.AST) -> ast.FunctionDef | None:
@@ -122,23 +131,54 @@ class Linter:
             function = self.enclosing_function(function)
         return names
 
+    def local_origin_ok(self, node: ast.Name) -> bool:
+        """A local that a scoped entry vouches for must walk names (a loop variable) or hold what a scanned function returned, never a member of a runtime object."""
+        function = self.enclosing_function(node)
+        if function is None:
+            return False
+        values = self.assigned_values(node.id, function)
+        if not values:
+            return False
+        for value in values:
+            if isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id == "__loop__":
+                continue
+            if isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id in self.functions:
+                continue
+            if isinstance(value, (ast.Constant, ast.JoinedStr)):
+                continue
+            return False
+        return True
+
     def trusted(self, node: ast.AST) -> bool:
         text = collapse(ast.unparse(node))
         for scope in self.scoped_name(node):
             if (scope, text) in self.trust:
+                if isinstance(node, ast.Name):
+                    if self.is_parameter(node):
+                        function = self.enclosing_function(node)
+                        if function is not None:
+                            self.consumed.setdefault(id(function), set()).add(node.id)  # the callers' arguments are checked
+                    elif not self.local_origin_ok(node):
+                        return False
                 self.trust[(scope, text)] = True
                 return True
         key = (self.file, text)
         if key not in self.trust:
             return False
+
         if isinstance(node, ast.Name):
-            # A bare name is vouched for only as a parameter (its caller's argument is then checked); a local is judged by what it is assigned.
+            # A bare name is vouched for only as a parameter of a function the scanned files call (its callers' arguments are then checked);
+            # a local is judged by what it is assigned.
             function = self.enclosing_function(node)
-            if function is None or node.id not in self.parameters(function):
+            if function is None or node.id not in self.parameters(function) or function.name not in self.called:
                 return False
             self.consumed.setdefault(id(function), set()).add(node.id)
         self.trust[key] = True
         return True
+
+    def is_parameter(self, node: ast.Name) -> bool:
+        function = self.enclosing_function(node)
+        return function is not None and node.id in self.parameters(function) and function.name in self.called
 
     def is_constant(self, name: str) -> bool:
         return name in self.module_constants
@@ -174,7 +214,7 @@ class Linter:
         return []
 
     def returns_safe(self, relative: str, function: ast.FunctionDef) -> bool:
-        key = id(function)
+        key = (id(function), self.document_mode)
         if key in self.returns_cache:
             return self.returns_cache[key]
         self.returns_cache[key] = True  # a recursive call is assumed safe while its own body decides
@@ -195,7 +235,7 @@ class Linter:
             return True
         if isinstance(node, ast.JoinedStr):
             return all(self.safe(part.value) for part in node.values if isinstance(part, ast.FormattedValue))
-        if isinstance(node, ast.Dict):
+        if isinstance(node, ast.Dict) and self.document_mode:
             return all(self.safe(key) if key is not None else self.safe(value) for key, value in zip(node.keys, node.values))
         if isinstance(node, ast.Name):
             return self.safe_name(node)
@@ -273,6 +313,15 @@ class Linter:
         local = [entry for entry in entries if entry[0] == self.file]
         return local or entries
 
+    def external_gate(self, name: str) -> bool:
+        """A gate on a function in a file that is skipped (so not parsed): the entry names it, and the reason says why its result is safe."""
+        hit = False
+        for key in self.gates:
+            if key.endswith(f"::{name}"):
+                self.gates[key] = True
+                hit = True
+        return hit
+
     def gated(self, relative: str, function: ast.FunctionDef) -> bool:
         key = f"{relative}::{function.name}"
         if key in self.gates:
@@ -286,7 +335,7 @@ class Linter:
             if func.id in UNQUOTED_NAMES or func.id.startswith(TAINTED_PREFIXES):
                 return False
             if func.id not in self.functions:
-                return False
+                return self.external_gate(func.id)
             return all(self.gated(relative, f) or (self.returns_safe(relative, f) and self.arguments_safe(node, f)) for relative, f in self.definitions(func.id, node))
         if not isinstance(func, ast.Attribute):
             return False
@@ -368,25 +417,78 @@ class Linter:
             and not all(self.arguments_safe(node, function) for _, function in self.definitions(node.func.id, node))
         )
 
+    def fold(self, node: ast.AST) -> str | None:
+        """The text of a constant string expression (`'$' + 'where'`, an f-string of constants), or None."""
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            left, right = self.fold(node.left), self.fold(node.right)
+            return None if left is None or right is None else left + right
+        if isinstance(node, ast.JoinedStr):
+            parts = [self.fold(part) if not isinstance(part, ast.FormattedValue) else self.fold(part.value) for part in node.values]
+            return None if any(part is None for part in parts) else "".join(part for part in parts if part is not None)
+        return None
+
+    def key_sinks(self, node: ast.AST) -> list[ast.AST]:
+        """Every expression in a node that becomes a document key or a document member set: a dict key or spread, a dict comprehension key,
+        `dict(...)`, `dict.fromkeys(...)`, `.update(...)`, `.setdefault(...)`, `.__setitem__(...)`, `d[k] = v`, `|` and `|=` on a document."""
+        found: list[ast.AST] = []
+        if isinstance(node, ast.Dict):
+            found.extend(value if key is None else key for key, value in zip(node.keys, node.values) if key is None or not isinstance(key, ast.Constant))
+        elif isinstance(node, ast.DictComp):
+            found.append(node.key)
+        elif isinstance(node, ast.Call):
+            func = node.func
+            name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
+            builtin_dict = isinstance(func, ast.Name) and name == "dict"
+            from_keys = isinstance(func, ast.Attribute) and name == "fromkeys"
+            if builtin_dict or from_keys or name in ("update", "setdefault", "__setitem__"):
+                found.extend(node.args[:1] if name in ("setdefault", "__setitem__", "fromkeys") else node.args)
+                found.extend(keyword.value for keyword in node.keywords)
+        elif isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            found.extend(t.slice for t in targets if isinstance(t, ast.Subscript) and not isinstance(t.slice, ast.Constant))
+            if isinstance(node, ast.AugAssign) and isinstance(node.op, ast.BitOr):
+                found.append(node.value)
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr) and not self.in_annotation(node):
+            found.extend([node.left, node.right])
+        return found
+
+    def in_annotation(self, node: ast.AST) -> bool:
+        """`A | None` in a type annotation is not a document merge."""
+        child = node
+        parent = self.parents.get(id(child))
+        while parent is not None:
+            if (isinstance(parent, ast.arg) and parent.annotation is child) or (isinstance(parent, ast.AnnAssign) and parent.annotation is child):
+                return True
+            if isinstance(parent, (ast.FunctionDef, ast.AsyncFunctionDef)) and parent.returns is child:
+                return True
+            child, parent = parent, self.parents.get(id(parent))
+        return False
+
     def scan_document(self, relative: str) -> None:
         """A document builder: a value travels as a member value, and only a name the schema declared (or a constant) may be a key."""
-        for node in ast.walk(self.trees[relative]):
-            if self.unsafe_call_arguments(node):
-                self.report(node, node, "passes a value into a helper whose document key relies on a vouched-for parameter, and the value is not a declared name, a constant or a fixed fragment")
-            elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in FORBIDDEN_OPERATORS:
-                self.report(node, node, "is a server-side script or write operator: a compile-only library has none, and a value reaching one would run as code")
-            elif isinstance(node, ast.Dict):
-                for key, value in zip(node.keys, node.values):
-                    if key is None:
-                        if not self.safe(value):
-                            self.report(node, value, "a request object is spread into a document: its members would become keys")
-                    elif not isinstance(key, ast.Constant) and not self.safe(key):
-                        self.report(node, key, "is used as a document key and is not a name the schema declared, a constant or a fixed fragment")
-            elif isinstance(node, (ast.Assign, ast.AugAssign)):
-                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-                for target in targets:
-                    if isinstance(target, ast.Subscript) and not isinstance(target.slice, ast.Constant) and not self.safe(target.slice):
-                        self.report(node, target.slice, "is used as a document key and is not a name the schema declared, a constant or a fixed fragment")
+        self.document_mode = True
+        try:
+            for node in ast.walk(self.trees[relative]):
+                if self.unsafe_call_arguments(node):
+                    self.report(node, node, "passes a value into a helper whose document key relies on a vouched-for parameter, and the value is not a declared name, a constant or a fixed fragment")
+                    continue
+                folded = self.fold(node) if isinstance(node, (ast.Constant, ast.BinOp, ast.JoinedStr)) else None
+                if folded in FORBIDDEN_OPERATORS:
+                    self.report(node, node, "is a server-side script, write or cross-collection operator: a compile-only library has none, and a value reaching one would run as code")
+                    continue
+                for sink in self.key_sinks(node):
+                    if isinstance(sink, ast.Constant) or self.fold(sink) is not None:
+                        continue
+                    if isinstance(node, ast.Dict) and any(sink is value for key, value in zip(node.keys, node.values) if key is None):
+                        message = "a request object is spread into a document: its members would become keys"
+                    else:
+                        message = "is used as a document key or member set and is not a name the schema declared, a constant or a fixed fragment"
+                    if not self.safe(sink):
+                        self.report(node, sink, message)
+        finally:
+            self.document_mode = False
 
     def scan(self, relative: str) -> None:
         self.file = relative

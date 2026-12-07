@@ -1,0 +1,2 @@
+def stage(request):
+    return dict.fromkeys(request.keys, 1)

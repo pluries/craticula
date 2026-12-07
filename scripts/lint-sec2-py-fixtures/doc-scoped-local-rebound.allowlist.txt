@@ -1,0 +1,1 @@
+trust python/src/craticula/mongo/builder.py.fixture::_projection | name | walks the schema's own field names

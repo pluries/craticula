@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Any
+from typing import Any, cast
 
 from ..errors import INVALID_REQUEST, CompileError
 from ..ir import AggregationIr, ComparisonIr, FilterNodeIr, GroupSpecIr, PageIr, SortItemIr
@@ -94,7 +94,7 @@ def _require_value(node: ComparisonIr) -> dict[str, Any]:
     value = node.get("value")
     if value is None:
         raise _failure(f"Operator '{node['op']}' on field '{node['field'][:64]}' requires 'value'.")
-    return dict(value)
+    return cast(dict[str, Any], value)
 
 
 def _resolve_mode(target: Target, field_name: str, op: str, family: CaseMechanism, context: Context) -> CaseMode:
