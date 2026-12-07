@@ -4,11 +4,10 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from .compiler import compile_request
 from .errors import INVALID_REQUEST, REQUEST_PARSING, UNSUPPORTED, CompileError
 from .harness import harness_of
 from .jsonio import JsonError, read_json, write_json
-from .sql import DIALECTS
+from .backends import BACKENDS
 from .stages import check_request
 
 #: The spec version this driver targets (`spec/VERSION`); a test keeps the two equal.
@@ -37,7 +36,7 @@ Outcome = Answer | Unanswerable
 
 def hello_line() -> str:
     """The first line a driver prints (`spec/conformance-runner.md` §2.1)."""
-    return write_json({"hello": {"impl": "python", "specVersion": SPEC_VERSION, "backends": list(DIALECTS), "capabilities": ["rejection"]}})
+    return write_json({"hello": {"impl": "python", "specVersion": SPEC_VERSION, "backends": list(BACKENDS), "capabilities": ["rejection"]}})
 
 
 def _error_line(request_id: str, kind: str, message: str, rejection: CompileError | None = None) -> Answer:
@@ -143,14 +142,14 @@ def answer_for(line: str) -> Outcome:
     if kind is not None and kind != "compile":
         return _error_line(request_id, UNSUPPORTED, f"The request kind '{str(kind)[:64]}' is not supported by this driver.")
     backend = request.get("backend")
-    dialect = DIALECTS.get(backend) if isinstance(backend, str) else None  # type: ignore[call-overload]
-    if dialect is None:
-        return _error_line(request_id, UNSUPPORTED, f"The backend '{str(backend)[:64]}' is not one this driver declares ({', '.join(DIALECTS)}).")
+    compiler = BACKENDS.get(backend) if isinstance(backend, str) else None
+    if compiler is None:
+        return _error_line(request_id, UNSUPPORTED, f"The backend '{str(backend)[:64]}' is not one this driver declares ({', '.join(BACKENDS)}).")
     try:
         harness = harness_of(request.get("agGridRequest"))
-        artifact = compile_request(request.get("schema"), request.get("agGridRequest"), harness.options, harness.count_mode, dialect)
+        artifact = compiler(request.get("schema"), request.get("agGridRequest"), harness.options, harness.count_mode, harness.max_query_time_ms)
     except CompileError as error:
         return _error_line(request_id, error.kind, error.message)
     except Exception as error:  # a defect must still be answered, never crash the session
         return _error_line(request_id, type(error).__name__, str(error))
-    return Answer(write_json({"id": request_id, "artifact": artifact.to_json_value()}))
+    return Answer(write_json({"id": request_id, "artifact": artifact}))

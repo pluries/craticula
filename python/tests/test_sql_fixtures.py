@@ -36,8 +36,8 @@ class SqlFixtureTests(unittest.TestCase):
                 with self.subTest(dialect=dialect, case=f"{case.parent.name}/{case.name}"):
                     self.assertEqual(expected, compiled(case, dialect))
 
-    def test_US2_AS4_the_hello_declares_the_five_dialects_in_the_c_sharp_order(self) -> None:
-        self.assertEqual(list(DIALECTS), json.loads(hello_line())["hello"]["backends"])
+    def test_US2_AS4_the_hello_declares_the_five_dialects_first_in_the_c_sharp_order(self) -> None:
+        self.assertEqual([*DIALECTS, "mongo", "search"], json.loads(hello_line())["hello"]["backends"])
 
     def test_FR_006_a_changed_direction_changes_the_sql(self) -> None:
         case = next(path for path in artifact_cases("postgres") if path.parent.name == "sort-paging")

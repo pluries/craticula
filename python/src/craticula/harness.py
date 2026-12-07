@@ -15,6 +15,8 @@ _INT32_MAX = 2_147_483_647
 class Harness:
     options: ParseOptions
     count_mode: bool
+    #: TL-1 to TL-4: the host's maximum query time in milliseconds, carried by the document compilers. Never read from a wire request's own members.
+    max_query_time_ms: int | None = None
 
 
 def _now(value: object) -> datetime | None:
@@ -56,10 +58,10 @@ def _harness_from(context: Obj) -> Harness:
         raise malformed(f"'requestContext.compileMode' {str(mode)[:32]!r} is not supported.")
     now = _now(context.get("now"))
     default_page_size = _whole(context.get("defaultPageSize"), "defaultPageSize", 1, _MAX_SAFE_INTEGER)
-    _whole(context.get("maxQueryTimeMs"), "maxQueryTimeMs", 1, _INT32_MAX)
+    max_query_time_ms = _whole(context.get("maxQueryTimeMs"), "maxQueryTimeMs", 1, _INT32_MAX)
     options = ParseOptions(
         default_page_size=default_page_size,
         allow_unbounded_rows=context.get("allowUnboundedRows") is True,
         now=None if now is None else (lambda: now),
     )
-    return Harness(options=options, count_mode=mode == "count")
+    return Harness(options=options, count_mode=mode == "count", max_query_time_ms=max_query_time_ms)

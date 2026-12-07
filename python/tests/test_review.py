@@ -75,7 +75,7 @@ class ReviewFindingsTests(unittest.TestCase):
 
     def test_FR_011_an_endless_line_is_cut_and_answered_not_held_whole(self) -> None:
         long_line = b'{"id":"a","kind":"compile","pad":"' + b"x" * (17 * 1024 * 1024) + b'"}\n'
-        short = json.dumps({"id": "b", "backend": "mongo", "schema": schema_of(), "agGridRequest": request()}).encode() + b"\n"
+        short = json.dumps({"id": "b", "backend": "cassandra", "schema": schema_of(), "agGridRequest": request()}).encode() + b"\n"
         out = io.BytesIO()
         self.assertEqual(0, run(io.BytesIO(long_line + short), out, io.StringIO()))
         answers = [json.loads(line) for line in out.getvalue().splitlines()[1:]]
