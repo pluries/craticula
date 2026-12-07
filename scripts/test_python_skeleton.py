@@ -83,6 +83,14 @@ class ThreatModelTests(unittest.TestCase):
             self.assertIn(needle, text)
         self.assertEqual(3, len(rows))
 
+    @unittest.skipUnless((ROOT / "docs").is_dir(), PRIVATE)
+    def test_023_the_threat_model_has_the_python_csv_writer_rows(self):
+        rows = [line for line in self.MODEL.read_text(encoding="utf-8").splitlines() if "spec 023" in line and line.startswith(("| T14 ", "| D11 ", "| I11 "))]
+        text = " ".join(rows).lower()
+        for needle in ("tampering", "denial of service", "information disclosure", "formula", "sink", "abort"):
+            self.assertIn(needle, text)
+        self.assertEqual(3, len(rows))
+
 
 if __name__ == "__main__":
     unittest.main()

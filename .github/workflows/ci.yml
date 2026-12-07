@@ -257,6 +257,9 @@ jobs:
       - name: Conformance runner against the driver (search)
         run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#search"
 
+      - name: Conformance runner against the driver (the 12 CSV and TSV writer outputs)
+        run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#writer"
+
       # SEC-2 for the Python query builders: only a placeholder, a quoted identifier or a constant may be spliced into query text.
       - name: SEC-2 lint (Python query builders)
         run: python3 scripts/lint-sec2-py.py

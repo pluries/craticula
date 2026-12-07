@@ -436,6 +436,7 @@ class PythonJobTests(unittest.TestCase):
         self.assertIn('python3 conformance/run.py --driver "python3 python/driver.py" --only "*#rejection"', job)
         for dialect in ("postgres", "mssql", "mysql", "oracle", "sqlite", "mongo", "search"):
             self.assertIn(f'python3 conformance/run.py --driver "python3 python/driver.py" --only "*#{dialect}"', job)
+        self.assertIn('python3 conformance/run.py --driver "python3 python/driver.py" --only "*#writer"', job)
         self.assertIn("python3 scripts/lint-sec2-py.py", job)
 
     def test_US4_AS2_it_runs_on_the_minimum_python_and_the_newest_stable_with_pinned_actions_and_no_secret(self):
