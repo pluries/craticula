@@ -413,6 +413,45 @@ class TypescriptJobTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", self.job())
 
 
+class PythonJobTests(unittest.TestCase):
+    """The `python` job of ci.yml (feature 018, ADR-0018): the minimum Python (3.11) and the newest stable one, the locked development tools installed
+    with hash checking, the strict type check, the tests with the coverage gate, then the unchanged runner against the driver."""
+
+    def text(self) -> str:
+        return (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+
+    def job(self) -> str:
+        match = re.search(r"(?m)^ {2}python:\n((?: {4}.*\n|\n)+)", self.text())
+        self.assertIsNotNone(match, "ci.yml has no python job")
+        return match.group(0)
+
+    def test_US4_AS1_it_installs_the_locked_tools_with_hashes_type_checks_tests_and_runs_the_runner_on_the_driver(self):
+        job = self.job()
+        self.assertIn("--require-hashes --only-binary :all: -r requirements-dev.txt", job)
+        self.assertIn("-m mypy", job)
+        self.assertIn("-m coverage run -m unittest discover -s tests -t .", job)
+        self.assertIn("-m coverage report", job)
+        self.assertRegex(job, r"(?m)^        working-directory: python$")
+        self.assertIn('python3 conformance/run.py --driver "python3 python/driver.py" --only "sort-paging/*#postgres"', job)
+
+    def test_US4_AS2_it_runs_on_the_minimum_python_and_the_newest_stable_with_pinned_actions_and_no_secret(self):
+        job = self.job()
+        self.assertRegex(job, r"(?m)^        python: \['3\.11', '3\.14'\]$")
+        self.assertRegex(job, r"(?m)^      - uses: actions/setup-python@[0-9a-f]{40} # v7\.1\.0$")
+        self.assertEqual([], unpinned_uses(job))
+        self.assertEqual([], secret_references(job))
+        self.assertRegex(job, r"(?m)^        with:\n          persist-credentials: false$")
+        self.assertNotRegex(job, r"(?m)^\s+permissions:")
+        self.assertTrue(is_read_only(self.text()))
+
+    def test_US4_AS3_the_required_checks_and_the_typescript_job_keep_their_names_and_this_job_is_not_continue_on_error(self):
+        text = self.text()
+        for name in ("build", "test", "typescript"):
+            self.assertRegex(text, rf"(?m)^  {name}:$")
+        self.assertNotIn("needs: python", text)
+        self.assertNotIn("continue-on-error", self.job())
+
+
 class ReleaseSignaturesWorkflowTests(unittest.TestCase):
     """release-signatures.yml (#4029, ADR 0014): after `NuGet publish` succeeds on main, sign the release packages with Sigstore and upload the
     bundles to the release. No checkout and no repository code; the only job with a write permission and an OIDC token. Line checks only."""
