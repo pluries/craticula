@@ -50,5 +50,23 @@ class DecisionRecordTests(unittest.TestCase):
             self.assertIn(needle, text)
 
 
+    def test_020_the_approved_stack_lists_the_development_only_schema_checker(self):
+        text = STACK.read_text(encoding="utf-8")
+        for needle in ("jsonschema", "rpds-py", "referencing", "attrs"):
+            self.assertIn(needle, text)
+
+
+class ThreatModelTests(unittest.TestCase):
+    MODEL = ROOT / "docs" / "architecture" / "threat-model.md"
+
+    @unittest.skipUnless((ROOT / "docs").is_dir(), PRIVATE)
+    def test_020_the_threat_model_has_the_python_request_parser_rows(self):
+        rows = [line for line in self.MODEL.read_text(encoding="utf-8").splitlines() if "spec 020" in line and line.startswith(("| T11 ", "| D8 ", "| I8 "))]
+        text = " ".join(rows).lower()
+        for needle in ("tampering", "denial of service", "information disclosure", "allowlist", "nesting", "stack"):
+            self.assertIn(needle, text)
+        self.assertEqual(3, len(rows))
+
+
 if __name__ == "__main__":
     unittest.main()
