@@ -1,0 +1,6 @@
+def _like(anchor, placeholder):
+    return f"x LIKE {placeholder}"
+
+
+def build(dialect, sink, value):
+    return _like("a", value)

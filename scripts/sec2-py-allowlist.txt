@@ -40,4 +40,4 @@ trust python/src/craticula/sql/sqlite.py | placeholder | the text sink.bind retu
 
 # -- A parameter of a local helper that wraps the dialect's own output.
 trust python/src/craticula/sql/builder.py | predicate | the parameter of `inclusive`, which every caller fills with text a dialect method or _scalar returned (SEC-2)
-trust python/src/craticula/sql/sqlite.py | character | builds the GLOB pattern of a value that is bound as a parameter, never query text (SEM-7)
+trust python/src/craticula/sql/sqlite.py | f'[{character}]' | builds the GLOB pattern of a value that is bound as a parameter, never query text (SEM-7)

@@ -1,0 +1,4 @@
+def build(dialect, request):
+    sql = "SELECT * FROM t"
+    sql += request.filter["value"]
+    return sql

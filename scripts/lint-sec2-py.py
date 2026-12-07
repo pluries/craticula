@@ -68,6 +68,9 @@ class Linter:
         self.trees: dict[str, ast.Module] = {}
         self.parents: dict[int, ast.AST] = {}
         self.returns_cache: dict[int, bool] = {}
+        self.module_constants: set[str] = set()
+        self.consumed: dict[int, set[str]] = {}
+        self.visiting: set[tuple[int, str]] = set()
         self.file = ""
 
     def add_file(self, relative: str, text: str) -> None:
@@ -76,6 +79,13 @@ class Linter:
         except SyntaxError as error:
             raise ScanError(f"{relative}: does not parse ({error.msg}, line {error.lineno})") from error
         self.trees[relative] = tree
+        for statement in tree.body:
+            if isinstance(statement, ast.Assign):
+                self.module_constants.update(t.id for t in statement.targets if isinstance(t, ast.Name) and CONSTANT.match(t.id))
+            elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name) and CONSTANT.match(statement.target.id):
+                self.module_constants.add(statement.target.id)
+            elif isinstance(statement, ast.ImportFrom):
+                self.module_constants.update((a.asname or a.name) for a in statement.names if CONSTANT.match(a.asname or a.name))
         for node in ast.walk(tree):
             for child in ast.iter_child_nodes(node):
                 self.parents[id(child)] = node
@@ -92,14 +102,25 @@ class Linter:
     @staticmethod
     def parameters(function: ast.FunctionDef) -> set[str]:
         arguments = function.args
-        return {a.arg for a in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]}
+        names = {a.arg for a in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]}
+        names.update(a.arg for a in (arguments.vararg, arguments.kwarg) if a is not None)
+        return names
 
     def trusted(self, node: ast.AST) -> bool:
         key = (self.file, collapse(ast.unparse(node)))
-        if key in self.trust:
-            self.trust[key] = True
-            return True
-        return False
+        if key not in self.trust:
+            return False
+        if isinstance(node, ast.Name):
+            # A bare name is vouched for only as a parameter (its caller's argument is then checked); a local is judged by what it is assigned.
+            function = self.enclosing_function(node)
+            if function is None or node.id not in self.parameters(function):
+                return False
+            self.consumed.setdefault(id(function), set()).add(node.id)
+        self.trust[key] = True
+        return True
+
+    def is_constant(self, name: str) -> bool:
+        return name in self.module_constants
 
     def assigned_values(self, name: str, function: ast.AST) -> list[ast.AST]:
         values: list[ast.AST] = []
@@ -108,6 +129,8 @@ class Linter:
                 for target in node.targets:
                     values.extend(self.bound_to(name, target, node.value))
             elif isinstance(node, (ast.AugAssign, ast.AnnAssign)) and node.value is not None:
+                values.extend(self.bound_to(name, node.target, node.value))
+            elif isinstance(node, ast.NamedExpr):
                 values.extend(self.bound_to(name, node.target, node.value))
             elif isinstance(node, (ast.For, ast.comprehension)):
                 values.extend(self.bound_to(name, node.target, ast.Call(func=ast.Name(id="__loop__"), args=[node.iter], keywords=[])))
@@ -137,7 +160,8 @@ class Linter:
         saved = self.file
         self.file = relative
         try:
-            result = all(self.safe(node.value) for node in ast.walk(function) if isinstance(node, ast.Return) and node.value is not None)
+            returned = [n.value for n in ast.walk(function) if isinstance(n, (ast.Return, ast.Yield, ast.YieldFrom)) and n.value is not None]
+            result = all(self.safe(value) for value in returned)
         finally:
             self.file = saved
         self.returns_cache[key] = result
@@ -153,7 +177,7 @@ class Linter:
         if isinstance(node, ast.Name):
             return self.safe_name(node)
         if isinstance(node, ast.Subscript):
-            if isinstance(node.value, ast.Name) and CONSTANT.match(node.value.id):
+            if isinstance(node.value, ast.Name) and self.is_constant(node.value.id):
                 return True
             return self.safe_projection(node)
         if isinstance(node, ast.IfExp):
@@ -189,29 +213,43 @@ class Linter:
         return False
 
     def safe_name(self, node: ast.Name) -> bool:
-        if CONSTANT.match(node.id):
+        if self.is_constant(node.id):
             return True
         function = self.enclosing_function(node)
         if function is None:
             return False
+        while node.id not in self.parameters(function) and not self.assigned_values(node.id, function):
+            outer = self.enclosing_function(function)  # a closure reads the name from the function around it
+            if outer is None:
+                break
+            function = outer
         if node.id in self.parameters(function):
             return False
-        values = self.assigned_values(node.id, function)
-        if not values:
-            return False
-        for value in values:
-            if isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id == "__loop__":
+        guard = (id(function), node.id)
+        if guard in self.visiting:
+            return True  # `x = x + y`: the other assignments decide
+        self.visiting.add(guard)
+        try:
+            values = self.assigned_values(node.id, function)
+            if not values:
                 return False
-            if not self.safe(value):
-                return False
-        return True
+            for value in values:
+                if isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id == "__loop__":
+                    return False
+                if not self.safe(value):
+                    return False
+            return True
+        finally:
+            self.visiting.discard(guard)
 
     def safe_call(self, node: ast.Call) -> bool:
         func = node.func
         if isinstance(func, ast.Name):
             if func.id in UNQUOTED_NAMES or func.id.startswith(TAINTED_PREFIXES):
                 return False
-            return func.id in self.functions and all(self.returns_safe(relative, f) for relative, f in self.functions[func.id])
+            if func.id not in self.functions:
+                return False
+            return all(self.returns_safe(relative, f) and self.arguments_safe(node, f) for relative, f in self.functions[func.id])
         if not isinstance(func, ast.Attribute):
             return False
         method = func.attr
@@ -226,8 +264,20 @@ class Linter:
             isinstance(receiver, ast.Attribute) and receiver.attr in DIALECT_RECEIVERS
         )
         if on_dialect and method in self.functions:
-            return all(self.returns_safe(relative, f) for relative, f in self.functions[method])
+            return all(self.returns_safe(relative, f) and self.arguments_safe(node, f) for relative, f in self.functions[method])
         return on_dialect and method in DIALECT_API
+
+    def arguments_safe(self, call: ast.Call, function: ast.FunctionDef) -> bool:
+        """A parameter the callee's text relies on (it was vouched for by the allowlist) must receive a safe argument from this call."""
+        needed = self.consumed.get(id(function), set())
+        if not needed:
+            return True
+        names = [a.arg for a in [*function.args.posonlyargs, *function.args.args]]
+        if names and names[0] == "self":
+            names = names[1:]
+        passed: dict[str, ast.AST] = dict(zip(names, call.args))
+        passed.update({keyword.arg: keyword.value for keyword in call.keywords if keyword.arg is not None})
+        return all(name not in passed or self.safe(passed[name]) for name in needed)
 
     def safe_items(self, node: ast.AST) -> bool:
         if isinstance(node, ast.Name):
@@ -254,22 +304,45 @@ class Linter:
     def report(self, node: ast.AST, expression: ast.AST, why: str) -> None:
         self.findings.append((self.file, getattr(node, "lineno", 0), f"{collapse(ast.unparse(expression))} - {why}"))
 
+    def prepare(self) -> None:
+        """Judge every function first, so the parameters the allowlist vouched for are known before any call is checked."""
+        for entries in list(self.functions.values()):
+            for relative, function in entries:
+                self.returns_safe(relative, function)
+
     def scan(self, relative: str) -> None:
         self.file = relative
         for node in ast.walk(self.trees[relative]):
-            if isinstance(node, ast.JoinedStr) and not self.exempt(node) and not isinstance(self.parents.get(id(node)), ast.FormattedValue):
+            if isinstance(node, ast.JoinedStr) and not self.exempt(node) and not isinstance(self.parents.get(id(node)), ast.FormattedValue) and not self.trusted(node):
                 for part in node.values:
-                    if isinstance(part, ast.FormattedValue) and not self.safe(part.value):
-                        self.report(node, part.value, "interpolated into query text and not a placeholder, a quoted identifier or a constant")
+                    if not isinstance(part, ast.FormattedValue):
+                        continue
+                    holes = [part.value] + ([hole.value for hole in part.format_spec.values if isinstance(hole, ast.FormattedValue)] if isinstance(part.format_spec, ast.JoinedStr) else [])
+                    for hole in holes:
+                        if not self.safe(hole):
+                            self.report(node, hole, "interpolated into query text and not a placeholder, a quoted identifier or a constant")
             elif isinstance(node, (ast.BinOp, ast.AugAssign)) and not self.exempt(node):
                 self.scan_concatenation(node)
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in self.functions and not self.exempt(node) and not all(
+                self.arguments_safe(node, function) for _, function in self.functions[node.func.id]
+            ):
+                self.report(node, node, "passes a value into a helper whose text relies on a vouched-for parameter, and the value is not a placeholder, a quoted identifier or a constant")
+            elif isinstance(node, ast.Call) and self.is_artifact(node):
+                for keyword in node.keywords:
+                    if keyword.arg == "sql" and not self.safe(keyword.value):
+                        self.report(node, keyword.value, "is the SQL text of an artifact and is not built from placeholders, quoted identifiers and constants")
             elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format" and not self.exempt(node):
                 if isinstance(node.func.value, (ast.Constant, ast.JoinedStr)):
                     self.report(node, node, "str.format builds query text from its arguments; use a placeholder or a quoted identifier")
 
+    @staticmethod
+    def is_artifact(node: ast.Call) -> bool:
+        return isinstance(node.func, ast.Name) and node.func.id == "Artifact"
+
     def scan_concatenation(self, node: ast.AST) -> None:
         if isinstance(node, ast.AugAssign):
-            if isinstance(node.op, ast.Add) and not self.safe(node.value) and self.is_text(node.value, node.target):
+            numeric = isinstance(node.value, ast.Constant) and not isinstance(node.value.value, str)
+            if isinstance(node.op, (ast.Add, ast.Mod)) and not numeric and not self.trusted(node.value) and not self.safe(node.value):
                 self.report(node, node.value, "concatenated into query text and not a placeholder, a quoted identifier or a constant")
             return
         assert isinstance(node, ast.BinOp)
@@ -279,8 +352,8 @@ class Linter:
             self.report(node, node, "%-formatting builds query text from its operands; use a placeholder or a quoted identifier")
         elif isinstance(node.op, ast.Add) and not isinstance(self.parents.get(id(node)), ast.BinOp):
             operands = self.operands(node)
-            if not any(isinstance(operand, (ast.JoinedStr, ast.Constant)) and isinstance(getattr(operand, "value", ""), str) for operand in operands):
-                return
+            if any(isinstance(operand, ast.Constant) and isinstance(operand.value, (int, float)) and not isinstance(operand.value, bool) for operand in operands):
+                return  # arithmetic (`ordinal + 1`), not text
             for operand in operands:
                 if not self.safe(operand):
                     self.report(node, operand, "concatenated into query text and not a placeholder, a quoted identifier or a constant")
@@ -289,9 +362,6 @@ class Linter:
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
             return [*self.operands(node.left), *self.operands(node.right)]
         return [node]
-
-    def is_text(self, value: ast.AST, target: ast.AST) -> bool:
-        return isinstance(value, (ast.Constant, ast.JoinedStr, ast.Call, ast.Name)) and not isinstance(target, ast.Subscript)
 
 
 def read_allowlist(path: Path | None) -> list[tuple[str, ...]]:
@@ -345,6 +415,7 @@ def main(argv: list[str]) -> int:
                 linter.skipped[name] = True
             else:
                 linter.add_file(name, (args.root / name).read_text(encoding="utf-8"))
+        linter.prepare()
         for name in scanned:
             linter.scan(name)
     except (ScanError, OSError, UnicodeDecodeError) as error:

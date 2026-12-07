@@ -17,7 +17,6 @@ _TICKS_PER_MILLISECOND = 10_000
 _EPOCH = datetime(1970, 1, 1)
 _EPOCH_ORDINAL_DAYS = 719_163  # date(1970, 1, 1).toordinal()
 _YEAR_10000_SECONDS = 253_402_300_800
-_MAX_SAFE_DOUBLE = 2.0**53
 
 
 def normalize_instant(value: str, fixed_width: bool, rounding: Rounding) -> str:
@@ -40,7 +39,9 @@ def normalize_instant(value: str, fixed_width: bool, rounding: Rounding) -> str:
     if whole_seconds >= _YEAR_10000_SECONDS:
         raise CompileError(INVALID_REQUEST, f"The datetime value '{value[:64]}' rounds past the last representable instant.")
     try:
-        stamp = (_EPOCH + timedelta(seconds=whole_seconds)).strftime("%Y-%m-%dT%H:%M:%S")
+        moment = _EPOCH + timedelta(seconds=whole_seconds)
+        # Fields, not `strftime`: `%Y` is not zero-padded below year 1000 on every platform.
+        stamp = f"{moment.year:04d}-{moment.month:02d}-{moment.day:02d}T{moment.hour:02d}:{moment.minute:02d}:{moment.second:02d}"
     except OverflowError as error:
         raise CompileError(INVALID_REQUEST, f"The datetime value '{value[:64]}' is before the first representable instant.") from error
     fraction_ticks = ticks - whole_seconds * _TICKS_PER_SECOND
@@ -68,8 +69,4 @@ def encode_value(value: TypedValueIr, field: Field, fixed_width_datetimes: bool,
         return int(value["value"])
     if value["type"] == "datetime":
         return normalize_instant(value["value"], fixed_width_datetimes, rounding)
-    if value["type"] == "double":
-        number = value["value"]
-        # JSON has one number type: a whole double is written without a fraction (`100`, not `100.0`), as the other ports write it.
-        return int(number) if isinstance(number, float) and number.is_integer() and abs(number) < _MAX_SAFE_DOUBLE else number
     return value["value"]

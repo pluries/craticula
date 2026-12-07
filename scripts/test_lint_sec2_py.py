@@ -93,6 +93,35 @@ class NegativeFixtures(unittest.TestCase):
         self.assertEqual(0, lint("message-exempt").returncode)
 
 
+class ReviewedGaps(unittest.TestCase):
+    """The shapes the review of feature 021 showed a first version of the lint let through."""
+
+    def test_a_helper_that_is_vouched_for_must_receive_a_safe_argument(self):
+        result = lint("launder-helper-argument", allowlist=FIXTURES / "launder-helper-argument.allowlist.txt")
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("value", result.stdout)
+
+    def test_a_vouched_name_is_trusted_only_as_a_parameter_not_as_a_local(self):
+        result = lint("trusted-name-reassigned", allowlist=FIXTURES / "trusted-name-reassigned.allowlist.txt")
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("column", result.stdout)
+
+    def test_the_sql_text_of_an_artifact_and_every_text_append_are_checked_whatever_their_shape(self):
+        for case in ("plus-equals-subscript", "join-into-artifact", "percent-on-template-name"):
+            with self.subTest(case=case):
+                self.assertEqual(1, lint(case).returncode, lint(case).stdout)
+
+    def test_smaller_gaps_are_closed(self):
+        for case in ("upper-case-local", "walrus", "format-spec", "yielded", "keyword-arguments"):
+            with self.subTest(case=case):
+                self.assertEqual(1, lint(case).returncode, lint(case).stdout)
+
+    def test_a_name_assigned_from_itself_ends_in_a_finding_not_a_crash(self):
+        result = lint("self-reference")
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+
 class Allowlist(unittest.TestCase):
     def test_US4_AS3_a_stale_allowlist_entry_fails_the_run(self):
         result = lint("stale-entry", allowlist=FIXTURES / "stale-entry.allowlist.txt")

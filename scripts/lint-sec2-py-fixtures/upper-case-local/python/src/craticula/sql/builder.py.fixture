@@ -1,0 +1,3 @@
+def build(dialect, value):
+    RAW = value
+    return f"SELECT {RAW} FROM t"

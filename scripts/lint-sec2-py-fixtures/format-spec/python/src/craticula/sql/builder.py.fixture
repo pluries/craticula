@@ -1,0 +1,2 @@
+def build(dialect, column, value):
+    return f"SELECT {column:{value}} FROM t"
