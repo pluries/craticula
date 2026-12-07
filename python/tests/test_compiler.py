@@ -5,18 +5,19 @@ import io
 import json
 import unittest
 
-from craticula.compiler import INT32_MAX, compile_request
+from craticula.compiler import compile_request
 from craticula.driver import run
 from craticula.errors import CompileError
 from craticula.schema import parse_schema
 
+INT32_MAX = 2**31 - 1
 FIELD = {"type": "string", "physical": {"sql": {"column": "c"}}}
 SCHEMA: dict[str, object] = {
     "mode": "strict",
     "source": "t",
     "stableKey": "id",
     "fields": {
-        "id": {"type": "int64", "physical": {"sql": {"column": "id"}}},
+        "id": {"type": "int64", "aggregatable": ["count"], "physical": {"sql": {"column": "id"}}},
         "name": {"type": "string", "physical": {"sql": {"column": "full_name"}}},
         "hidden": {"type": "string", "exportable": False, "sortable": False, "physical": {"sql": {"column": "hidden"}}},
         "code": {"type": "string", "text": {"caseSensitivity": "sensitive"}, "physical": {"sql": {"column": "code"}}},
@@ -96,10 +97,10 @@ class RequestTests(unittest.TestCase):
     def test_the_static_filter_is_refused_not_dropped(self) -> None:
         schema = schema_with(staticFilter={"type": "comparison", "field": "id", "op": "eq", "value": {"type": "int64", "value": 7}})
         self.assertEqual("Unsupported", kind_of(schema, {}))
-        self.assertEqual("accepted", kind_of(schema_with(staticFilter=None), {}))
+        self.assertEqual("InvalidSchema", kind_of(schema_with(staticFilter=None), {}))
 
     def test_ignore_page_limit_is_refused_and_false_is_ignored(self) -> None:
-        self.assertEqual("LimitExceeded", kind_of(SCHEMA, {"startRow": 0, "endRow": 10, "ignorePageLimit": True}))
+        self.assertEqual("InvalidRequest", kind_of(SCHEMA, {"startRow": 0, "endRow": 10, "ignorePageLimit": True}))
         self.assertEqual("accepted", kind_of(SCHEMA, {"startRow": 0, "endRow": 10, "ignorePageLimit": False}))
 
     def test_the_export_members_need_a_known_format_and_a_sensible_scope_and_columns(self) -> None:
@@ -118,10 +119,22 @@ class RequestTests(unittest.TestCase):
                 self.assertEqual(expected, kind_of(SCHEMA, request))
         self.assertNotIn("LIMIT", compile_request(SCHEMA, {"exportFormat": "csv"}).sql)
 
-    def test_the_other_unsupported_members_are_refused_and_empty_ones_are_ignored(self) -> None:
-        for member, value in (("customFilters", {"a": 1}), ("valueCols", [{"id": "x"}]), ("pivotCols", [{"id": "x"}]), ("groupKeys", ["a"]), ("setValuesRequest", {"colId": "name"}), ("requestContext", {"now": "x"})):
-            with self.subTest(member=member):
-                self.assertEqual("Unsupported", kind_of(SCHEMA, {member: value}))
+    def test_the_members_the_parser_refuses_and_the_ones_this_subset_does_not_compile(self) -> None:
+        cases: list[tuple[str, object, str]] = [
+            ("customFilters", {"a": 1}, "InvalidRequest"),
+            ("customFilters", {"type": "comparison", "field": "id", "op": "blank"}, "Unsupported"),
+            ("valueCols", [{"id": "id", "aggFunc": "count"}], "Unsupported"),
+            ("valueCols", [{"id": "x"}], "InvalidRequest"),
+            ("pivotCols", [{"id": "x"}], "InvalidRequest"),
+            ("pivotMode", True, "InvalidRequest"),
+            ("groupKeys", [{"type": "string", "value": "a"}], "InvalidRequest"),
+            ("setValuesRequest", {"colId": "name"}, "InvalidRequest"),
+            ("requestContext", {"now": "x"}, "accepted"),
+            ("requestContext", 5, "InvalidRequest"),
+        ]
+        for member, value, expected in cases:
+            with self.subTest(member=member, expected=expected):
+                self.assertEqual(expected, kind_of(SCHEMA, {member: value}))
         self.assertEqual("accepted", kind_of(SCHEMA, {"filterModel": {}, "rowGroupCols": [], "customFilters": None}))
 
     def test_export_requests(self) -> None:
@@ -131,14 +144,15 @@ class RequestTests(unittest.TestCase):
         paged = compile_request(SCHEMA, {"exportFormat": "tsv", "exportScope": "page", "startRow": 10, "endRow": 20})
         self.assertIn("LIMIT $1 OFFSET $2", paged.sql)
         self.assertEqual([10, 10], paged.params)
-        self.assertEqual("Unsupported", kind_of(SCHEMA, {"exportFormat": "csv", "exportScope": "all", "exportColumns": [{"colId": "id"}]}))
+        custom = compile_request(SCHEMA, {"exportFormat": "csv", "exportScope": "all", "exportColumns": [{"colId": "name", "header": "Name"}, {"colId": "id"}]})
+        self.assertTrue(custom.sql.startswith('SELECT "full_name" AS "name", "id" FROM "t" ORDER BY'), custom.sql)
         self.assertEqual("InvalidRequest", kind_of(SCHEMA, {"exportFormat": "csv", "exportScope": "some"}))
 
     def test_a_schema_with_no_exportable_field_cannot_export(self) -> None:
         schema = copy.deepcopy(SCHEMA)
         for field in schema["fields"].values():  # type: ignore[attr-defined]
             field["exportable"] = False
-        self.assertEqual("InvalidSchema", kind_of(schema, {"exportFormat": "csv", "exportScope": "all"}))
+        self.assertEqual("InvalidRequest", kind_of(schema, {"exportFormat": "csv", "exportScope": "all"}))
 
     def test_the_stable_key_tiebreaker_follows_the_sort(self) -> None:
         sql = compile_request(SCHEMA, {"sortModel": [{"colId": "name", "sort": "desc"}, {"colId": "name", "sort": "asc"}]}).sql
