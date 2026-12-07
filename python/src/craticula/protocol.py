@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import base64
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from .export.runner import writer_bytes
 from .errors import INVALID_REQUEST, REQUEST_PARSING, UNSUPPORTED, CompileError
 from .harness import harness_of
 from .jsonio import JsonError, read_json, write_json
@@ -36,7 +38,7 @@ Outcome = Answer | Unanswerable
 
 def hello_line() -> str:
     """The first line a driver prints (`spec/conformance-runner.md` §2.1)."""
-    return write_json({"hello": {"impl": "python", "specVersion": SPEC_VERSION, "backends": list(BACKENDS), "capabilities": ["rejection"]}})
+    return write_json({"hello": {"impl": "python", "specVersion": SPEC_VERSION, "backends": list(BACKENDS), "capabilities": ["rejection", "writer"]}})
 
 
 def _error_line(request_id: str, kind: str, message: str, rejection: CompileError | None = None) -> Answer:
@@ -57,6 +59,17 @@ def _rejection_answer(request_id: str, request: Mapping[str, object]) -> Answer:
     except Exception as error:  # a defect must still be answered, never crash the session
         return _error_line(request_id, type(error).__name__, str(error))
     return Answer(write_json({"id": request_id, "artifact": {"accepted": True}}))
+
+
+def _writer_answer(request_id: str, request: Mapping[str, object]) -> Answer:
+    """A writer request (§2.2): the bytes of the export file, base64 encoded."""
+    try:
+        data = writer_bytes(request.get("schema"), request.get("agGridRequest"), request.get("rowStream"), request.get("writerConfig"))
+    except CompileError as error:
+        return _error_line(request_id, error.kind, error.message)
+    except Exception as error:  # a defect must still be answered, never crash the session
+        return _error_line(request_id, type(error).__name__, str(error))
+    return Answer(write_json({"id": request_id, "bytes": base64.b64encode(data).decode("ascii")}))
 
 
 def _skip_space(text: str, at: int) -> int:
@@ -139,6 +152,8 @@ def answer_for(line: str) -> Outcome:
     kind = request.get("kind")
     if kind == "rejection":
         return _rejection_answer(request_id, request)
+    if kind == "writer":
+        return _writer_answer(request_id, request)
     if kind is not None and kind != "compile":
         return _error_line(request_id, UNSUPPORTED, f"The request kind '{str(kind)[:64]}' is not supported by this driver.")
     backend = request.get("backend")
