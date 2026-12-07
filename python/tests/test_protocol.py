@@ -37,9 +37,9 @@ def answered(line: str) -> dict[str, object]:
 
 
 class HelloTests(unittest.TestCase):
-    def test_US2_AS1_the_hello_names_the_implementation_the_spec_version_and_one_backend(self) -> None:
+    def test_US2_AS1_the_hello_names_the_implementation_the_spec_version_and_the_five_sql_dialects(self) -> None:
         hello = json.loads(hello_line())["hello"]
-        self.assertEqual({"impl": "python", "specVersion": SPEC_VERSION, "backends": ["postgres"], "capabilities": ["rejection"]}, hello)
+        self.assertEqual({"impl": "python", "specVersion": SPEC_VERSION, "backends": ["postgres", "mssql", "mysql", "oracle", "sqlite"], "capabilities": ["rejection"]}, hello)
 
     def test_US2_AS1_the_hello_is_one_compact_line(self) -> None:
         self.assertNotIn("\n", hello_line())
@@ -65,10 +65,8 @@ class AnswerTests(unittest.TestCase):
 
     def test_US2_AS3_an_unsupported_request_gets_an_error_and_the_session_continues(self) -> None:
         cases: list[tuple[str, str]] = [
-            (request(backend="mssql"), "Unsupported"),
+            (request(backend="mongo"), "Unsupported"),
             (request(kind="writer"), "Unsupported"),
-            (request(agGridRequest={"startRow": 0, "endRow": 10, "filterModel": {"lastName": {"filterType": "text", "type": "equals", "filter": "x"}}}), "Unsupported"),
-            (request(agGridRequest={"startRow": 0, "endRow": 10, "rowGroupCols": [{"id": "lastName"}]}), "Unsupported"),
             (request(agGridRequest={"startRow": 0, "endRow": 10, "pivotMode": True}), "InvalidRequest"),
         ]
         for line, expected in cases:

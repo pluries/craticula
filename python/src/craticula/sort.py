@@ -51,3 +51,25 @@ def effective_sort(items: list[SortKey], schema: GridSchema) -> list[SortKey]:
     if total:
         return kept
     return [*kept, SortKey(field=schema.stable_key, direction="asc", nulls="last", appended=True)]
+
+
+def grouped_sort(items: list[SortKey], group_column: str, aggregate_column_ids: list[str]) -> list[SortKey]:
+    """GRP-4: the effective sort of a grouped level.
+
+    The keys can name only the group column or an aggregate, and the group column is the stable key: a sort that names only those
+    stops at the group column and otherwise gets it appended as the tiebreaker.
+    """
+    stop = all(item.field == group_column or item.field in aggregate_column_ids for item in items)
+    seen: set[str] = set()
+    kept: list[SortKey] = []
+    reached = False
+    for item in items:
+        if item.field in seen:
+            continue
+        seen.add(item.field)
+        kept.append(replace(item, appended=False))
+        if stop and item.field == group_column:
+            reached = True
+            break
+    total = reached if stop else bool(kept) and kept[-1].field == group_column
+    return kept if total else [*kept, SortKey(field=group_column, direction="asc", nulls="last", appended=True)]

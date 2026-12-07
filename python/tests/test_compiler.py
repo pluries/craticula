@@ -58,13 +58,14 @@ class SchemaTests(unittest.TestCase):
             (schema_with(fields=[]), "InvalidSchema"),
             (bad_fields, "InvalidSchema"),
             (no_type, "InvalidSchema"),
-            (no_sql, "InvalidSchema"),
             (empty_column, "InvalidSchema"),
             (expression, "Unsupported"),
         ]
         for schema, expected in cases:
             with self.subTest(expected=expected):
                 self.assertEqual(expected, kind_of(schema, {}))
+        # A field with no SQL mapping is read as a column of its own name (SQL-1), quoted.
+        self.assertIn('ORDER BY "id"', compile_request(no_sql, {}).sql)
 
     def test_a_valid_schema_keeps_field_order_and_flags(self) -> None:
         parsed = parse_schema(SCHEMA)
@@ -94,9 +95,11 @@ class RequestTests(unittest.TestCase):
         for start, end in refused:
             self.assertEqual("InvalidRequest", kind_of(SCHEMA, {"startRow": start, "endRow": end}), (start, end))
 
-    def test_the_static_filter_is_refused_not_dropped(self) -> None:
+    def test_US1_AS6_the_static_filter_is_injected_and_a_missing_one_is_an_invalid_schema(self) -> None:
         schema = schema_with(staticFilter={"type": "comparison", "field": "id", "op": "eq", "value": {"type": "int64", "value": 7}})
-        self.assertEqual("Unsupported", kind_of(schema, {}))
+        artifact = compile_request(schema, {})
+        self.assertIn('WHERE "id" = $1', artifact.sql)
+        self.assertEqual(7, artifact.params[0])
         self.assertEqual("InvalidSchema", kind_of(schema_with(staticFilter=None), {}))
 
     def test_ignore_page_limit_is_refused_and_false_is_ignored(self) -> None:
@@ -119,11 +122,11 @@ class RequestTests(unittest.TestCase):
                 self.assertEqual(expected, kind_of(SCHEMA, request))
         self.assertNotIn("LIMIT", compile_request(SCHEMA, {"exportFormat": "csv"}).sql)
 
-    def test_the_members_the_parser_refuses_and_the_ones_this_subset_does_not_compile(self) -> None:
+    def test_the_members_the_parser_refuses_and_the_ones_it_compiles(self) -> None:
         cases: list[tuple[str, object, str]] = [
             ("customFilters", {"a": 1}, "InvalidRequest"),
-            ("customFilters", {"type": "comparison", "field": "id", "op": "blank"}, "Unsupported"),
-            ("valueCols", [{"id": "id", "aggFunc": "count"}], "Unsupported"),
+            ("customFilters", {"type": "comparison", "field": "id", "op": "blank"}, "accepted"),
+            ("valueCols", [{"id": "id", "aggFunc": "count"}], "accepted"),
             ("valueCols", [{"id": "x"}], "InvalidRequest"),
             ("pivotCols", [{"id": "x"}], "InvalidRequest"),
             ("pivotMode", True, "InvalidRequest"),
