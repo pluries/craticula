@@ -1,26 +1,48 @@
 [build-system]
-requires = ["setuptools>=77"]
+# An exact backend: the build is the same on every machine (the release tools are hash-pinned in requirements-release.txt).
+requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "craticula-python-skeleton"
-version = "0.0.0"
-description = "Walking skeleton of the Craticula Python port: a conformance driver for the sort-paging family on PostgreSQL. Not published."
+name = "craticula"
+version = "0.1.0"
+description = "Turns AG Grid server-side row model requests into native, injection-safe SQL, MongoDB and OpenSearch queries. Compile only: it never runs a query."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
+license-files = ["LICENSE"]
+keywords = ["ag-grid", "ssrm", "sql", "mongodb", "opensearch", "query-compiler"]
 classifiers = [
-  "Private :: Do Not Upload",
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Database",
+  "Typing :: Typed",
 ]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/pluries/craticula"
+Repository = "https://github.com/pluries/craticula"
+Issues = "https://github.com/pluries/craticula/issues"
+
+[project.scripts]
+craticula-driver = "craticula.driver:main"
 
 [dependency-groups]
 dev = ["mypy==2.4.1", "coverage==7.17.4", "jsonschema==4.26.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+craticula = ["py.typed"]
 
 [tool.mypy]
 strict = true
