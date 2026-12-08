@@ -1137,15 +1137,29 @@ class PypiPublishWorkflowTests(unittest.TestCase):
         for command in ("pip install", "python -m", "bash scripts", "scripts/", "python/", "setup-python", "make "):
             self.assertNotIn(command, publish)
 
+    #: The reviewed commits. The publish action's tag is annotated: its pin is the commit the tag points at (`git ls-remote ... v1.14.3^{}`), never the tag object.
+    PINS = {
+        "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "actions/setup-python": "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+        "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+        "actions/download-artifact": "9000827ccba6bdab643e8b6fd33ac0654aef8333",
+        "pypa/gh-action-pypi-publish": "7245906fb61fa33a13554f9d5fb856fe61758086",
+    }
+
     def test_024_US2_AS3_every_action_is_pinned_to_a_commit_and_no_event_text_reaches_a_shell(self):
         self.assertEqual([], unpinned_uses(self.text()))
         self.assertEqual([], event_expression_in_run(self.text()))
+        used = dict(re.findall(r"uses:\s+([\w./-]+)@([0-9a-f]{40})", self.text()))
+        self.assertEqual(self.PINS, used)
 
     def test_024_US2_AS4_it_fails_before_publishing_on_a_spent_version_or_a_version_that_is_not_the_tag(self):
         check, publish = self.jobs()
         self.assertIn("https://pypi.org/pypi/craticula/$VERSION/json", check)
         self.assertIn("pyproject.toml", check)
         self.assertIn("pack-smoke-py.sh", check)
+        self.assertIn("pack_smoke_py.py --dist out", check)
+        self.assertRegex(check, r"(?s)Build the distributions.*pack_smoke_py\.py --dist out.*Install the locked development tools")
+        self.assertIn("SOURCE_DATE_EPOCH", check)
         self.assertIn("--require-hashes --only-binary :all:", check)
         self.assertIn("--no-isolation", check)
         self.assertRegex(publish, r"(?s)needs: check.*gh-action-pypi-publish")

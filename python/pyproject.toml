@@ -1,5 +1,5 @@
 [build-system]
-# An exact backend: the build is the same on every machine (the release tools are hash-pinned in requirements-release.txt).
+# An exact backend, so the build does not change when setuptools does (the release tools are hash-pinned in requirements-release.txt).
 requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 

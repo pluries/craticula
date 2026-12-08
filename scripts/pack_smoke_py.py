@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PY = ROOT / "python"
 FIXTURE = ROOT / "spec" / "fixtures" / "sort-paging" / "001-single-key-string-asc-nulls-last-default"
 
-MODULE = r"craticula/(?:[a-z_]+/)*[a-z_]+\.py"
+MODULE = r"craticula/(?!tests/)(?:[a-z_]+/)*[a-z_]+\.py"
 WHEEL_ALLOWED = re.compile(rf"^({MODULE}|craticula/py\.typed|craticula-[0-9.]+\.dist-info/(METADATA|WHEEL|RECORD|entry_points\.txt|top_level\.txt|licenses/LICENSE))$")
 SDIST_ALLOWED = re.compile(
     rf"^craticula-[0-9.]+/(PKG-INFO|pyproject\.toml|README\.md|LICENSE|MANIFEST\.in|setup\.cfg|src/{MODULE}|src/craticula/py\.typed"
@@ -63,8 +63,11 @@ def list_defects(wheel: Path, sdist: Path) -> list[str]:
     with zipfile.ZipFile(wheel) as archive:
         wheel_files = archive.namelist()
     with tarfile.open(sdist) as archive:
-        sdist_files = [member.name for member in archive.getmembers() if member.isfile()]
-    defects = [f"file not allowed in the wheel: {name}" for name in wheel_files if not WHEEL_ALLOWED.match(name)]
+        members = archive.getmembers()
+        sdist_files = [member.name for member in members if member.isfile()]
+        links = [member.name for member in members if member.issym() or member.islnk() or member.isdev()]
+    defects = [f"link or device entry in the source distribution: {name}" for name in links]
+    defects += [f"file not allowed in the wheel: {name}" for name in wheel_files if not WHEEL_ALLOWED.match(name)]
     defects += [f"file not allowed in the source distribution: {name}" for name in sdist_files if not SDIST_ALLOWED.match(name)]
     for name in ("craticula/__init__.py", "craticula/driver.py", "craticula/py.typed"):
         if name not in wheel_files:
@@ -112,7 +115,23 @@ def installed_defects(wheel: Path, consumer: Path) -> list[str]:
     return []
 
 
+def check_distributions(directory: Path) -> int:
+    """`--dist DIR`: the same file-list and metadata checks on the distributions a build wrote, so the files that get published are the ones that were inspected."""
+    wheels, sdists = sorted(directory.glob("*.whl")), sorted(directory.glob("*.tar.gz"))
+    if len(wheels) != 1 or len(sdists) != 1 or len(list(directory.iterdir())) != 2:
+        print(f"pack_smoke_py: expected exactly one wheel and one source distribution in {directory}", file=sys.stderr)
+        return 2
+    defects = list_defects(wheels[0], sdists[0]) + metadata_defects(wheels[0])
+    for defect in defects:
+        print("DEFECT:", defect, file=sys.stderr)
+    if not defects:
+        print(f"distributions in {directory}: OK ({wheels[0].name}, {sdists[0].name})")
+    return 1 if defects else 0
+
+
 def main() -> int:
+    if len(sys.argv) == 3 and sys.argv[1] == "--dist":
+        return check_distributions(Path(sys.argv[2]))
     if sys.version_info < (3, 11):
         print("pack_smoke_py: Python 3.11 or newer is required", file=sys.stderr)
         return 2

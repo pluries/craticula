@@ -89,25 +89,13 @@ jobs:
             exit 1
           fi
 
-      - name: Install the locked development tools, type check and test
-        working-directory: python
-        run: |
-          python -m venv .venv
-          .venv/bin/python -m pip install --require-hashes --only-binary :all: -r requirements-dev.txt
-          .venv/bin/python -m mypy
-          .venv/bin/python -m coverage run -m unittest discover -s tests -t .
-          .venv/bin/python -m coverage report
-
-      - name: Pack smoke
-        run: bash scripts/pack-smoke-py.sh
-
-      - name: Build the distributions and record their digests
+      - name: Build the distributions from the clean checkout and record their digests
         id: dist
         run: |
           set -euo pipefail
           python3 -m venv release-tools
           release-tools/bin/python -m pip install --require-hashes --only-binary :all: -r python/requirements-release.txt
-          release-tools/bin/python -m build --no-isolation --outdir out python
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" release-tools/bin/python -m build --no-isolation --outdir out python
           wheel="$(ls out/*.whl)"
           sdist="$(ls out/*.tar.gz)"
           wheel_digest="$(sha256sum "$wheel" | cut -d' ' -f1)"
@@ -120,6 +108,21 @@ jobs:
             echo "- source distribution: \`$sdist\` sha256 \`$sdist_digest\`"
             echo "- commit: \`$GITHUB_SHA\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The files that will be published are the allowed ones
+        run: python3 scripts/pack_smoke_py.py --dist out
+
+      - name: Install the locked development tools, type check and test
+        working-directory: python
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --require-hashes --only-binary :all: -r requirements-dev.txt
+          .venv/bin/python -m mypy
+          .venv/bin/python -m coverage run -m unittest discover -s tests -t .
+          .venv/bin/python -m coverage report
+
+      - name: Pack smoke
+        run: bash scripts/pack-smoke-py.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -156,7 +159,7 @@ jobs:
           fi
           if [ "$(sha256sum out/*.whl | cut -d' ' -f1)" != "$WHEEL_DIGEST" ]; then echo "the wheel is not the one the check job built (sha256 differs)" >&2; exit 1; fi
           if [ "$(sha256sum out/*.tar.gz | cut -d' ' -f1)" != "$SDIST_DIGEST" ]; then echo "the source distribution is not the one the check job built (sha256 differs)" >&2; exit 1; fi
-          inside="$(python3 - out/*.whl <<'PY'
+          inside="$(python3 -I - out/*.whl <<'PY'
           import email, sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as wheel:
               name = next(n for n in wheel.namelist() if n.endswith(".dist-info/METADATA"))
