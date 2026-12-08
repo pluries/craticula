@@ -92,7 +92,7 @@ def _format_int64(value: Cell, column: CsvColumn) -> str:
         raise _refuse(column, "a whole number within the 64-bit range")
     if isinstance(value, int):
         whole = value
-    elif isinstance(value, str) and _is_digits(value.removeprefix("-")):
+    elif isinstance(value, str) and len(value) <= 20 and _is_digits(value.removeprefix("-")):
         whole = int(value)
     else:
         raise _refuse(column, "a whole number within the 64-bit range")

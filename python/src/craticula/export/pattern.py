@@ -56,6 +56,8 @@ def parse_date_pattern(pattern: str) -> list[PatternPart]:
     """Reads a pattern once: an empty pattern and any letter outside the subset are refused."""
     if len(pattern) == 0:
         raise _invalid(pattern, "an empty pattern is .NET's alias for the general format")
+    if pattern.strip() == "":
+        raise _invalid(pattern, "a blank pattern would write nothing for every date")
     if len(pattern) == 1:
         raise _invalid(pattern, "a one-character pattern is a .NET standard format, not a custom one")
     parts: list[PatternPart] = []

@@ -38,9 +38,14 @@ def describe(character: str) -> str:
     return _NAMES.get(character, character)
 
 
+def utf16_length(text: str) -> int:
+    """The length in UTF-16 code units, as the C# and TypeScript writers count (a lone surrogate counts as one)."""
+    return len(text.encode("utf-16-le", "surrogatepass")) // 2
+
+
 def single_character(value: object, name: str) -> str:
     """One UTF-16 code unit, as the C# and TypeScript writers count: a character outside the basic plane is two and is refused."""
-    if not isinstance(value, str) or len(value.encode("utf-16-le")) != 2:
+    if not isinstance(value, str) or utf16_length(value) != 1:
         raise CsvWriterError(f"'{name}' must be exactly one character.")
     return value
 
@@ -57,17 +62,17 @@ def _is_quoting_character(character: str) -> bool:
 
 def resolve_options(export_format: str, config: Mapping[str, Any] | None = None) -> CsvOptions:
     """EXP-4: the settings for an export format with the host's overrides, validated (the decimal separator may not be the delimiter, EXP-5)."""
-    settings = config or {}
+    settings = {} if config is None else config
     for key in settings:
         if key not in KNOWN:
             raise CsvWriterError(f"The writer setting '{str(key)[:64]}' is not one of {', '.join(KNOWN)}.")
     preset = "\t" if export_format == "tsv" else ","
     options = CsvOptions(
-        delimiter=preset if settings.get("delimiter") is None else single_character(settings["delimiter"], "delimiter"),
-        bom=True if settings.get("bom") is None else _flag(settings["bom"], "bom"),
-        header_row=True if settings.get("headerRow") is None else _flag(settings["headerRow"], "headerRow"),
-        decimal_separator="." if settings.get("decimalSeparator") is None else single_character(settings["decimalSeparator"], "decimalSeparator"),
-        harden_formula_injection=True if settings.get("hardenFormulaInjection") is None else _flag(settings["hardenFormulaInjection"], "hardenFormulaInjection"),
+        delimiter=single_character(settings["delimiter"], "delimiter") if "delimiter" in settings else preset,
+        bom=_flag(settings["bom"], "bom") if "bom" in settings else True,
+        header_row=_flag(settings["headerRow"], "headerRow") if "headerRow" in settings else True,
+        decimal_separator=single_character(settings["decimalSeparator"], "decimalSeparator") if "decimalSeparator" in settings else ".",
+        harden_formula_injection=_flag(settings["hardenFormulaInjection"], "hardenFormulaInjection") if "hardenFormulaInjection" in settings else True,
     )
     validate_options(options)
     return options
@@ -76,7 +81,7 @@ def resolve_options(export_format: str, config: Mapping[str, Any] | None = None)
 def validate_options(options: CsvOptions) -> None:
     """The file-wide rules, run by `resolve_options` and again by the writer, so options built by hand are held to them before the first byte."""
     for name, value in (("delimiter", options.delimiter), ("decimal separator", options.decimal_separator)):
-        if len(value.encode("utf-16-le")) != 2:
+        if utf16_length(value) != 1:
             raise CsvWriterError(f"The {name} must be exactly one character.")
         if _is_quoting_character(value):
             raise CsvWriterError(f"The {name} '{describe(value)}' is one of the characters RFC 4180 quoting is built on (a quote, CR, LF).")
@@ -104,5 +109,5 @@ def check_columns(options: CsvOptions, columns: list[CsvColumn], validate_patter
                 f"EXP-5: field '{column.col_id[:64]}' declares the decimal separator '{describe(separator)}', which is also the delimiter: "
                 "every fractional number in that column would be written as a quoted string."
             )
-        if len(separator.encode("utf-16-le")) != 2 or _is_quoting_character(separator):
+        if utf16_length(separator) != 1 or _is_quoting_character(separator):
             raise CsvWriterError(f"EXP-5: field '{column.col_id[:64]}' declares a decimal separator that is not one character or is a quote, CR or LF.")

@@ -5,7 +5,7 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from .export.runner import writer_bytes
+from .export.runner import ABSENT, writer_bytes
 from .errors import INVALID_REQUEST, REQUEST_PARSING, UNSUPPORTED, CompileError
 from .harness import harness_of
 from .jsonio import JsonError, read_json, write_json
@@ -64,7 +64,7 @@ def _rejection_answer(request_id: str, request: Mapping[str, object]) -> Answer:
 def _writer_answer(request_id: str, request: Mapping[str, object]) -> Answer:
     """A writer request (§2.2): the bytes of the export file, base64 encoded."""
     try:
-        data = writer_bytes(request.get("schema"), request.get("agGridRequest"), request.get("rowStream"), request.get("writerConfig"))
+        data = writer_bytes(request.get("schema"), request.get("agGridRequest"), request.get("rowStream"), request.get("writerConfig", ABSENT))
     except CompileError as error:
         return _error_line(request_id, error.kind, error.message)
     except Exception as error:  # a defect must still be answered, never crash the session

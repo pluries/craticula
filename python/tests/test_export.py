@@ -122,12 +122,47 @@ class WriterRequestTests(unittest.TestCase):
                 self.assertEqual(kind, writer_reply(line)["error"]["kind"])
         self.assertEqual(b"", base64.b64decode(writer_reply(writer_line(request={"exportFormat": "csv", "exportScope": "all"}, config={"bom": False, "headerRow": False}))["bytes"]))
 
-    def test_a_row_that_is_not_an_object_is_an_empty_row(self) -> None:
-        reply = writer_reply(writer_line([5], config={"bom": False, "headerRow": False}))
-        self.assertEqual(",,,,\r\n", base64.b64decode(reply["bytes"]).decode("utf-8"))
+    def test_a_row_that_is_not_an_object_is_refused(self) -> None:
+        bad_streams: list[list[Any]] = [[5], [None], ["x"], [[]]]
+        for rows in bad_streams:
+            with self.subTest(rows=str(rows)):
+                self.assertEqual("InvalidRequest", writer_reply(writer_line(rows))["error"]["kind"])
+
+    def test_a_json_negative_zero_in_a_double_column_keeps_its_sign_and_stays_zero_in_an_int64_column(self) -> None:
+        line = writer_line(request={"exportFormat": "csv", "exportColumns": [{"colId": "id"}, {"colId": "ratio"}]}, config={"bom": False, "headerRow": False})
+        body = json.loads(line)
+        body["rowStream"] = {"rows": [{"id": 0, "ratio": 0}]}
+        text = json.dumps(body).replace('"id": 0, "ratio": 0', '"id": -0, "ratio": -0')
+        self.assertEqual("0,-0\r\n", base64.b64decode(writer_reply(text)["bytes"]).decode("utf-8"))
+        positive = json.dumps(body)
+        self.assertEqual("0,0\r\n", base64.b64decode(writer_reply(positive)["bytes"]).decode("utf-8"))
+
+    def test_a_writer_config_of_null_is_refused_and_an_absent_one_is_the_defaults(self) -> None:
+        body = json.loads(writer_line())
+        body["writerConfig"] = None
+        self.assertEqual("InvalidRequest", writer_reply(json.dumps(body))["error"]["kind"])
+        del body["writerConfig"]
+        self.assertIn("bytes", writer_reply(json.dumps(body)))
 
 
 class OptionsTests(unittest.TestCase):
+    def test_a_null_setting_is_refused_not_read_as_the_default(self) -> None:
+        for name in ("delimiter", "bom", "headerRow", "decimalSeparator", "hardenFormulaInjection"):
+            with self.subTest(name=name):
+                self.assertEqual("CsvWriterError", refusal(lambda n=name: resolve_options("csv", {n: None})))
+
+    def test_a_lone_surrogate_delimiter_is_one_code_unit_and_never_an_encoding_error(self) -> None:
+        options = resolve_options("csv", {"delimiter": "\ud800", "bom": False, "headerRow": False})
+        data = write_csv_to_buffer([{"a": "x", "b": "y"}], [col("a"), col("b")], options)
+        self.assertEqual("x\ufffdy\r\n".encode("utf-8"), data)
+
+    def test_a_blank_date_pattern_is_refused_before_the_first_byte(self) -> None:
+        for pattern in ("  ", "   "):
+            with self.subTest(pattern=repr(pattern)):
+                self.assertEqual("CsvWriterError", refusal(lambda p=pattern: parse_date_pattern(p)))
+
+    def test_a_very_long_int64_digit_string_is_a_column_refusal_not_a_value_error(self) -> None:
+        self.assertEqual("CsvWriterError", refusal(lambda: format_cell("1" * 5000, col("a", "int64"), OPTIONS)))
     def test_EXP_4_the_presets_and_the_overrides(self) -> None:
         self.assertEqual((",", True, True, ".", True), tuple(vars(resolve_options("csv")).values()))
         self.assertEqual("\t", resolve_options("tsv").delimiter)

@@ -4,7 +4,7 @@ from typing import Any
 
 from ..agrid.request import parse_request
 from ..agrid.values import is_record, malformed
-from ..jsonio import JsonFloat
+from ..jsonio import JsonFloat, NegativeZero
 from ..schema import Field, parse_schema
 from .csv import Row, write_csv_to_buffer
 from .options import CsvColumn, CsvWriterError, resolve_options
@@ -28,13 +28,17 @@ def _decode(value: object, field: Field, col_id: str) -> Any:
             return value.value
         if isinstance(value, bool) or not isinstance(value, int):
             raise CsvWriterError(f"Cell '{col_id[:64]}' must be a JSON number.")
-        return value
+        return -0.0 if isinstance(value, NegativeZero) else value
     if not isinstance(value, bool):
         raise CsvWriterError(f"Cell '{col_id[:64]}' must be a JSON boolean.")
     return value
 
 
-def writer_bytes(schema_value: object, request_value: object, row_stream: object, writer_config: object) -> bytes:
+#: A request with no `writerConfig` member, as opposed to one that carries null (which is refused).
+ABSENT: Any = object()
+
+
+def writer_bytes(schema_value: object, request_value: object, row_stream: object, writer_config: object = ABSENT) -> bytes:
     """A writer request (`conformance-runner.md` §2.2): the export columns from the schema and request, the rows decoded by type, the bytes written."""
     schema = parse_schema(schema_value)
     export = parse_request(request_value, schema).export
@@ -42,7 +46,7 @@ def writer_bytes(schema_value: object, request_value: object, row_stream: object
         raise malformed("A writer request must carry an export request (exportFormat, EXP-1).")
     if not is_record(row_stream) or not isinstance(row_stream.get("rows"), list):
         raise malformed("A writer request must carry a rowStream with a 'rows' array.")
-    config = {} if writer_config is None else writer_config
+    config = {} if writer_config is ABSENT else writer_config
     if not is_record(config):
         raise malformed("'writerConfig' must be a JSON object.")
     if "hardenFormulaInjection" in config:
@@ -56,6 +60,8 @@ def writer_bytes(schema_value: object, request_value: object, row_stream: object
         columns.append(CsvColumn(col_id=spec.col_id, header=spec.header, type=field.type, format=spec.format))
     rows: list[Row] = []
     for raw in row_stream["rows"]:
-        row = raw if is_record(raw) else {}
+        if not is_record(raw):
+            raise malformed("Each row of the rowStream must be a JSON object.")
+        row = raw
         rows.append({column.col_id: _decode(row.get(column.col_id), schema.fields[column.col_id], column.col_id) for column in columns})
     return write_csv_to_buffer(rows, columns, options)

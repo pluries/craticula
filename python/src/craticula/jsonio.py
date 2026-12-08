@@ -19,6 +19,16 @@ def _constant(name: str) -> NoReturn:
     raise JsonError(f"the constant {name} is not JSON")
 
 
+class NegativeZero(int):
+    """The integer `-0` of a JSON document: it is zero everywhere an integer is read, and keeps its sign for a column declared double (`-0` is a valid double)."""
+
+    __slots__ = ()
+
+
+def _read_int(text: str) -> int:
+    return NegativeZero(0) if text == "-0" else int(text)
+
+
 class JsonFloat:
     """A number written with a fraction or an exponent. It keeps its text, so `1.0` is not rewritten and a decimal is not held as a float."""
 
@@ -76,7 +86,7 @@ def read_json(text: str) -> JsonValue:
         raise JsonError(f"the document is longer than {MAX_LENGTH} characters")
     _check_depth(text)
     try:
-        value: JsonValue = json.loads(text, object_pairs_hook=_object, parse_constant=_constant, parse_float=JsonFloat)
+        value: JsonValue = json.loads(text, object_pairs_hook=_object, parse_constant=_constant, parse_float=JsonFloat, parse_int=_read_int)
     except RecursionError as error:
         raise JsonError("the document is nested too deeply") from error
     except ValueError as error:
