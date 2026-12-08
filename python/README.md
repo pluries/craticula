@@ -4,7 +4,7 @@ Craticula turns [AG Grid](https://www.ag-grid.com/) server-side row model reques
 MySQL, Oracle, SQLite, MongoDB and OpenSearch or Elasticsearch, and writes the export file. It is **compile only**: it never opens a connection or
 runs a query. Values are always bound parameters (or data inside a document), and every name comes from the schema you declare, never from the request.
 
-This is the Python port of the [Craticula](https://github.com/pluries/craticula) reference implementation (C#). It has no runtime dependency.
+This is the Python port of the [Craticula](https://github.com/pluries/craticula) reference implementation (C#). It has no runtime dependency on Linux and macOS; on Windows it needs `tzdata` (installed with it).
 
 ## Install
 
@@ -42,7 +42,7 @@ rejections and 12 CSV and TSV writer outputs), with the runner unchanged. The pa
 
 ## Notes
 
-- On Windows, time-zone names (date filters with a zone) need the `tzdata` package: `python -m pip install tzdata`. The library itself has no dependency.
+- On Windows, time-zone names (date filters with a zone) need the `tzdata` package; `pip install craticula` installs it there. Linux and macOS use the system time-zone database.
 - Execution (running the compiled query) is not part of this package; the C# adapters are the reference for that.
 - Licence: Apache-2.0.
 

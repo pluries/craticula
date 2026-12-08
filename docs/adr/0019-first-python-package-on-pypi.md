@@ -19,8 +19,9 @@ maintainer approves) and ADR-0014 (signatures); the npm package follows ADR-0017
    registered by the build. A published name cannot be taken back.
 2. **Version**: `0.1.0`, classified Alpha. The package version follows the public API (`VERSIONING.md`), which is new, so it starts below 1.0.0. The spec version it passes
    (1.0.0) is stated separately in the README and checked against `spec/VERSION` by a test.
-3. **Format**: pure Python, one wheel (`py3-none-any`) and one source distribution, Python 3.11 and newer (ADR-0018). No runtime dependency. `tzdata` for Windows is the
-   maintainer's call before 1.0.0, not added here.
+3. **Format**: pure Python, one wheel (`py3-none-any`) and one source distribution, Python 3.11 and newer (ADR-0018). One runtime dependency, `tzdata>=2024.1`, installed on Windows only
+   (`sys_platform == "win32"`), because `zoneinfo` has no time-zone database there and the date filters need one (decided 2026-12-08, before the first release). Linux and macOS
+   install nothing.
 4. **Contents**: the `craticula` modules, `py.typed`, the metadata, the README and the LICENSE, checked as exact allow-lists for both distributions by the pack smoke; no test, no
    fixture, no launcher. The build backend is pinned to an exact version and the build tools are hash-pinned (`python/requirements-release.txt`).
 5. **Publish**: a manual GitHub Actions workflow of the public mirror, for a tag `python-vX.Y.Z` on `main`. A first job without any publish identity checks the tag, the version
@@ -41,7 +42,7 @@ maintainer approves) and ADR-0014 (signatures); the npm package follows ADR-0017
 - Positive: no stored credential; the distributions the maintainer approved are the ones published; each file carries an attestation tying it to the workflow run.
 - Negative: the first publish needs the maintainer's PyPI account, a two-factor setting and a pending trusted-publisher entry that no automation can create; a wrong name found at that
   point costs a rename.
-- Follow-ups: a Jenkins job that starts the workflow; the same decisions for Go modules (feature 019); the `tzdata` question.
+- Follow-ups: a Jenkins job that starts the workflow; the same decisions for Go modules (feature 019).
 - Compliance impact: a new external registry and a new publish identity. No personal data, no secret. The threat model records three new rows (spoofing, tampering, elevation of privilege).
 
 ## Compliance

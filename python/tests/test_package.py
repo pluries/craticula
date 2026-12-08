@@ -38,14 +38,14 @@ PYPROJECT = tomllib.loads((PYTHON_DIR / "pyproject.toml").read_text(encoding="ut
 
 
 class PackageTests(unittest.TestCase):
-    def test_US1_AS4_the_package_is_public_declares_the_minimum_python_and_has_no_runtime_dependency(self) -> None:
+    def test_US1_AS4_the_package_is_public_declares_the_minimum_python_and_one_windows_only_dependency(self) -> None:
         project = PYPROJECT["project"]
         self.assertEqual("craticula", project["name"])
         self.assertNotIn("Private :: Do Not Upload", project["classifiers"])
         self.assertIn("Typing :: Typed", project["classifiers"])
         self.assertIn("Development Status :: 3 - Alpha", project["classifiers"])
         self.assertEqual(">=3.11", project["requires-python"])
-        self.assertEqual([], project["dependencies"])
+        self.assertEqual(['tzdata>=2024.1; sys_platform == "win32"'], project["dependencies"])
         self.assertNotIn("optional-dependencies", project)
         self.assertEqual("Apache-2.0", project["license"])
         self.assertEqual({"craticula-driver": "craticula.driver:main"}, project["scripts"])

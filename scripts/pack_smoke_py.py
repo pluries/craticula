@@ -144,8 +144,8 @@ def metadata_defects(wheel: Path) -> list[str]:
     defects = []
     if metadata["Name"] != "craticula" or metadata["Version"] != project["version"]:
         defects.append(f"the wheel says {metadata['Name']} {metadata['Version']}, pyproject says craticula {project['version']}")
-    if metadata.get_all("Requires-Dist"):
-        defects.append("the wheel has a runtime dependency: " + ", ".join(metadata.get_all("Requires-Dist") or []))
+    if metadata.get_all("Requires-Dist") != project["dependencies"]:
+        defects.append("the wheel's runtime dependencies are " + ", ".join(metadata.get_all("Requires-Dist") or ["none"]) + "; pyproject says " + ", ".join(project["dependencies"] or ["none"]))
     if metadata["Requires-Python"] != ">=3.11":
         defects.append(f"Requires-Python is {metadata['Requires-Python']}")
     if "Private :: Do Not Upload" in (metadata.get_all("Classifier") or []):

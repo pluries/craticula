@@ -32,9 +32,9 @@ class PackageFileTests(unittest.TestCase):
         self.assertEqual("README.md", PROJECT["project"]["readme"])
         self.assertEqual(["LICENSE"], PROJECT["project"]["license-files"])
 
-    def test_024_US1_AS4_there_is_no_runtime_dependency_and_no_private_marker(self):
+    def test_024_US1_AS4_the_only_runtime_dependency_is_tzdata_on_windows_and_no_private_marker(self):
         project = PROJECT["project"]
-        self.assertEqual([], project["dependencies"])
+        self.assertEqual(['tzdata>=2024.1; sys_platform == "win32"'], project["dependencies"])
         self.assertNotIn("Private :: Do Not Upload", project["classifiers"])
         self.assertIn("pluries/craticula", project["urls"]["Repository"])
 
