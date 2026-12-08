@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import random
 import unittest
 from typing import Any
 
@@ -13,7 +12,7 @@ from craticula.sql.params import ParameterBag
 from craticula.sql.semantics import blank_is_null_or_empty, case_sensitivity, is_null_inclusive, ordering_case_sensitivity
 from craticula.sql.values import encode_value, normalize_instant
 
-from .helpers import field, make_schema
+from .helpers import Sequence, field, make_schema
 
 PG = DIALECTS["postgres"]
 SCHEMA = make_schema()
@@ -248,7 +247,7 @@ class HostileInputTests(unittest.TestCase):
     MARKER = "zq9x7marker"
 
     def test_US1_AS2_SC_003_no_request_value_or_hostile_name_reaches_the_text_of_any_dialect(self) -> None:
-        rng = random.Random(20260307)
+        rng = Sequence(20260307)
         operators = ["eq", "neq", "gt", "gte", "lt", "lte", "contains", "notContains", "startsWith", "endsWith"]
         for dialect in DIALECTS.values():
             for index in range(120):

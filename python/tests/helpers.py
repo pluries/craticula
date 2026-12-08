@@ -53,3 +53,28 @@ UNKNOWN_OPERATOR = ("requestParsing", "unknown-operator")
 UNCOERCIBLE = ("typeCoercion", "uncoercible-value")
 UNKNOWN_FIELD = ("allowlist", "unknown-field")
 NOT_FILTERABLE = ("allowlist", "field-not-filterable")
+
+
+class Sequence:
+    """A small deterministic generator (xorshift64*) for the generated-input tests: the same seed gives the same inputs on every platform and Python."""
+
+    def __init__(self, seed: int) -> None:
+        self._state = (seed * 0x9E3779B97F4A7C15 + 1) & 0xFFFFFFFFFFFFFFFF or 1
+
+    def _next(self) -> int:
+        x = self._state
+        x ^= x >> 12
+        x ^= (x << 25) & 0xFFFFFFFFFFFFFFFF
+        x ^= x >> 27
+        self._state = x
+        return (x * 0x2545F4914F6CDD1D) & 0xFFFFFFFFFFFFFFFF
+
+    def random(self) -> float:
+        return (self._next() >> 11) / float(1 << 53)
+
+    def randint(self, low: int, high: int) -> int:
+        return low + self._next() % (high - low + 1)
+
+    def choice(self, items: "list[Any] | tuple[Any, ...]") -> Any:
+        return items[self._next() % len(items)]
+

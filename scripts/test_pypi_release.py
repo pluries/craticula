@@ -1,6 +1,11 @@
 """Feature 024 (#4263): the PyPI package files, the decision record, the VERSIONING row and the maker's checklist.
 Static checks only: the real build and install is the pack smoke (`scripts/pack_smoke_py.py`, which needs the package index); nothing is published and no registry is written."""
+import gzip
+import importlib.util
+import io
 import re
+import tarfile
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -8,6 +13,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PY = ROOT / "python"
 PRIVATE = "private folder (docs/) is not in the public mirror"
+_SPEC = importlib.util.spec_from_file_location("pack_smoke_py", ROOT / "scripts" / "pack_smoke_py.py")
+assert _SPEC is not None and _SPEC.loader is not None
+SMOKE = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(SMOKE)
 PROJECT = tomllib.loads((PY / "pyproject.toml").read_text(encoding="utf-8"))
 
 
@@ -36,6 +45,53 @@ class PackageFileTests(unittest.TestCase):
         self.assertGreaterEqual(len(re.findall(r"--hash=sha256:[0-9a-f]{64}", text)), len(pins))
         backend = dict(pins)["setuptools"]
         self.assertEqual([f"setuptools=={backend}"], PROJECT["build-system"]["requires"])
+
+
+class TarListerTests(unittest.TestCase):
+    """`tar_entries` lists a source distribution by reading headers only (nothing is extracted); it is held to what the standard library writes."""
+
+    def listed(self, build, fmt=tarfile.PAX_FORMAT):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "x.tar.gz"
+            raw = io.BytesIO()
+            with tarfile.TarFile(fileobj=raw, mode="w", format=fmt) as archive:
+                build(archive)
+            path.write_bytes(gzip.compress(raw.getvalue()))
+            return SMOKE.tar_entries(path)
+
+    @staticmethod
+    def add(archive, name, data=b"x", kind=tarfile.REGTYPE, link=""):
+        info = tarfile.TarInfo(name)
+        info.type, info.linkname = kind, link
+        info.size = len(data) if kind == tarfile.REGTYPE else 0
+        archive.addfile(info, io.BytesIO(data) if kind == tarfile.REGTYPE else None)
+
+    def test_024_US1_AS2_files_directories_links_and_devices_are_told_apart(self):
+        def build(archive):
+            self.add(archive, "pkg-1/", kind=tarfile.DIRTYPE)
+            self.add(archive, "pkg-1/PKG-INFO", b"Name: x\n" * 100)
+            self.add(archive, "pkg-1/link", kind=tarfile.SYMTYPE, link="../etc")
+            self.add(archive, "pkg-1/hard", kind=tarfile.LNKTYPE, link="pkg-1/PKG-INFO")
+            self.add(archive, "pkg-1/dev", kind=tarfile.CHRTYPE)
+        self.assertEqual(
+            [("pkg-1/", "dir"), ("pkg-1/PKG-INFO", "file"), ("pkg-1/link", "link"), ("pkg-1/hard", "link"), ("pkg-1/dev", "device")],
+            self.listed(build),
+        )
+
+    def test_024_US1_AS2_long_and_non_ascii_names_come_back_whole_in_every_format(self):
+        name = "pkg-1/src/" + "d" * 120 + "/módulo.py"
+
+        def build(archive):
+            self.add(archive, name)
+            self.add(archive, "pkg-1/after.py")
+        for fmt in (tarfile.PAX_FORMAT, tarfile.GNU_FORMAT):
+            with self.subTest(fmt=fmt):
+                self.assertEqual([(name, "file"), ("pkg-1/after.py", "file")], self.listed(build, fmt))
+
+    def test_024_US1_AS2_an_empty_archive_and_a_file_larger_than_a_block_are_read_to_the_end(self):
+        self.assertEqual([], self.listed(lambda archive: None))
+        entries = self.listed(lambda archive: (self.add(archive, "a", b"z" * 5000), self.add(archive, "b")))
+        self.assertEqual([("a", "file"), ("b", "file")], entries)
 
 
 class DecisionTests(unittest.TestCase):

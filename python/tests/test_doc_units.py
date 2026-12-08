@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import random
 from pathlib import Path
 import unittest
 from typing import Any
@@ -16,7 +15,7 @@ from craticula.search.escape import escape_search_regex, escape_wildcard
 from craticula.search.json import encode_search, format_for
 from craticula.schema import parse_schema
 
-from .helpers import make_schema
+from .helpers import Sequence, make_schema
 
 FIELDS: dict[str, Any] = {
     "id": {"type": "int64", "physical": {"sql": {"column": "id"}, "mongo": {"path": "_k"}, "search": {"field": "id"}}},
@@ -322,7 +321,7 @@ class HostileInputTests(unittest.TestCase):
     OPERATOR_SHAPED = ["$where", "{\"$ne\": null}", "$function", "x\"; db.dropDatabase()", "script", "(a+)+$", "__proto__", "\u0000", "{{7*7}}"]
 
     def test_US1_AS2_SC_003_a_request_value_is_never_a_key_or_an_operator(self) -> None:
-        rng = random.Random(20260308)
+        rng = Sequence(20260308)
         ops = ["eq", "neq", "gt", "lt", "contains", "notContains", "startsWith", "endsWith"]
         for _ in range(150):
             value = rng.choice(self.OPERATOR_SHAPED) + str(rng.random())

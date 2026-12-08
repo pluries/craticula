@@ -4,11 +4,11 @@ the metadata, installs the wheel into an empty environment without a network, im
 against the installed `craticula-driver`. Python 3.11+ standard library; the build tools come from `python/requirements-release.txt` (hash-pinned) into a
 throwaway environment, so the first step needs the package index. No registry is written. Exit 0 clean, 1 a defect (printed), 2 an environment error."""
 import email
+import gzip
 import re
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import tomllib
 import zipfile
@@ -42,6 +42,66 @@ print(f"import ok, spec {craticula.SPEC_VERSION}, version {craticula.__version__
 """
 
 
+_BLOCK = 512
+_LIMIT = 64 * 1024 * 1024  # a source distribution of this package is a few hundred kilobytes; more is a defect, not a reason to keep reading
+
+
+def _octal(field: bytes) -> int:
+    text = field.split(b"\0", 1)[0].strip()
+    return int(text, 8) if text else 0
+
+
+def _pax_path(data: bytes) -> str | None:
+    """The `path` of a pax extended header: records of `<length> <key>=<value>\\n`."""
+    found = None
+    while data:
+        space = data.find(b" ")
+        if space < 1 or not data[:space].isdigit():
+            return None
+        length = int(data[:space])
+        record = data[space + 1 : length - 1]
+        key, _, value = record.partition(b"=")
+        if key == b"path":
+            found = value.decode("utf-8", "replace")
+        data = data[length:]
+    return found
+
+
+def tar_entries(path: Path) -> list[tuple[str, str]]:
+    """The (name, kind) of every entry of a gzip-compressed tar file, `kind` being `file`, `dir`, `link` (symbolic or hard), `device` or `other`.
+
+    It only lists: the headers are read and the contents are skipped, so nothing is ever extracted (a source distribution is inspected, not expanded).
+    """
+    entries: list[tuple[str, str]] = []
+    long_name: str | None = None
+    consumed = 0
+    with gzip.open(path, "rb") as stream:
+        while True:
+            header = stream.read(_BLOCK)
+            consumed += len(header)
+            if len(header) < _BLOCK or header == b"\0" * _BLOCK or consumed > _LIMIT:
+                break
+            size = _octal(header[124:136])
+            flag = header[156:157] or b"0"
+            padded = (size + _BLOCK - 1) // _BLOCK * _BLOCK
+            body = stream.read(padded)[:size]
+            consumed += padded
+            if flag == b"x":
+                long_name = _pax_path(body) or long_name
+                continue
+            if flag in (b"L",):
+                long_name = body.split(b"\0", 1)[0].decode("utf-8", "replace")
+                continue
+            if flag in (b"g", b"K"):
+                continue
+            prefix = header[345:500].split(b"\0", 1)[0].decode("utf-8", "replace")
+            name = long_name or ((prefix + "/" if prefix else "") + header[0:100].split(b"\0", 1)[0].decode("utf-8", "replace"))
+            long_name = None
+            kinds = {b"0": "file", b"7": "file", b"5": "dir", b"1": "link", b"2": "link", b"3": "device", b"4": "device"}
+            entries.append((name, kinds.get(flag, "other")))
+    return entries
+
+
 def run(command: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(command, cwd=cwd, capture_output=True, text=True, check=False)
 
@@ -62,11 +122,10 @@ def make_venv(path: Path) -> Path | None:
 def list_defects(wheel: Path, sdist: Path) -> list[str]:
     with zipfile.ZipFile(wheel) as archive:
         wheel_files = archive.namelist()
-    with tarfile.open(sdist) as archive:
-        members = archive.getmembers()
-        sdist_files = [member.name for member in members if member.isfile()]
-        links = [member.name for member in members if member.issym() or member.islnk() or member.isdev()]
-    defects = [f"link or device entry in the source distribution: {name}" for name in links]
+    entries = tar_entries(sdist)
+    sdist_files = [name for name, kind in entries if kind == "file"]
+    links = [name for name, kind in entries if kind in ("link", "device", "other")]
+    defects = [f"link, device or unknown entry in the source distribution: {name}" for name in links]
     defects += [f"file not allowed in the wheel: {name}" for name in wheel_files if not WHEEL_ALLOWED.match(name)]
     defects += [f"file not allowed in the source distribution: {name}" for name in sdist_files if not SDIST_ALLOWED.match(name)]
     for name in ("craticula/__init__.py", "craticula/driver.py", "craticula/py.typed"):

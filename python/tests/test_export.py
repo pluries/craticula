@@ -4,7 +4,6 @@ import base64
 import csv
 import io
 import json
-import random
 import unittest
 from pathlib import Path
 from typing import Any
@@ -17,6 +16,7 @@ from craticula.export.pattern import DateParts, format_date_pattern, parse_date_
 from craticula.protocol import Answer, answer_for
 from craticula.schema import FieldFormat
 
+from .helpers import Sequence
 from .paths import FIXTURES
 
 OPTIONS = resolve_options("csv")
@@ -372,7 +372,7 @@ class WriterTests(unittest.TestCase):
         self.assertEqual(1, count)
 
     def test_US2_AS4_SC_003_three_hundred_generated_rows_read_back_with_an_rfc_4180_reader_for_three_delimiters(self) -> None:
-        rng = random.Random(20260308)
+        rng = Sequence(20260308)
         alphabet = ['a', 'Z', '0', ',', ';', '\t', '"', '\r', '\n', ' ', "'", 'é', '=', '+', '-', '@']
         for delimiter in (",", ";", "\t"):
             options = resolve_options("csv", {"delimiter": delimiter, "bom": False})
