@@ -320,10 +320,10 @@ def prepare_row(schema_value: object, request_value: object, options: ParseOptio
     """
     schema = parse_schema(schema_value)
     parsed = parse_request(request_value, schema, options)
-    # A grouped level sorts by its group column or an aggregate's id (GRP-4): the compiler resolves those, so the schema check is for flat requests.
+    # A grouped level sorts by its group column or an aggregate's id (GRP-4): the compiler resolves those, so only the `sortable` flag is checked there.
     ir = parsed.ir
-    if not count_mode and "group" not in ir and "sort" in ir:
-        kept = set(check_columns(schema, [item["field"] for item in ir["sort"]], "sort"))
+    if not count_mode and "sort" in ir:
+        kept = set(check_columns(schema, [item["field"] for item in ir["sort"]], "sort" if "group" not in ir else "sortLevel"))
         remaining = [item for item in ir["sort"] if item["field"] in kept]
         ir = {key: value for key, value in ir.items() if key != "sort"}
         if remaining:

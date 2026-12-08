@@ -1,0 +1,5 @@
+{
+  "rejectedAt": "allowlist",
+  "reason": "unknown-field",
+  "note": "colId 'amount' referenced by sortModel at a drill-down leaf is present in GridSchema.fields but declared sortable:false (SC-2) - the flag holds at a grouped request's leaf level too."
+}

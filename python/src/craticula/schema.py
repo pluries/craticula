@@ -237,7 +237,8 @@ def check_columns(schema: GridSchema, columns: list[str], use: str) -> list[str]
 
     An undeclared column, and a field declared `filterable: false` when it is used to filter, as a set-values target or as a drill-down
     key, is refused in `strict` mode as `allowlist` and stripped from the list in `lenient` mode. A sort column that is undeclared or
-    not sortable is refused as unknown. Returns the columns that remain.
+    not sortable is refused as unknown. A grouped level (`sortLevel`) resolves its own sort keys (the group column, an aggregate's id, GRP-4),
+    so only the `sortable` flag is checked there, on the names the schema declares. Returns the columns that remain.
     """
     kept: list[str] = []
     needs_filterable = use in ("filter", "setValues", "groupKey")
@@ -245,10 +246,13 @@ def check_columns(schema: GridSchema, columns: list[str], use: str) -> list[str]
         field = schema.fields.get(column)
         refusal: tuple[RejectionReason, str] | None = None
         if field is None:
+            if use == "sortLevel":
+                kept.append(column)
+                continue
             refusal = ("unknown-field", f"The column '{column}' is not a declared field of the schema.")
         elif needs_filterable and not field.filterable:
             refusal = ("field-not-filterable", f"The column '{column}' is declared filterable: false and cannot be used here.")
-        elif use == "sort" and not field.sortable:
+        elif use in ("sort", "sortLevel") and not field.sortable:
             refusal = ("unknown-field", f"The sort column '{column}' is declared sortable: false.")
         if refusal is None:
             kept.append(column)

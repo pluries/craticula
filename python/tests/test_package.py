@@ -106,7 +106,7 @@ class PackageTests(unittest.TestCase):
         readme = (PYTHON_DIR / "README.md").read_text(encoding="utf-8")
         spec_version = (REPO / "spec" / "VERSION").read_text(encoding="utf-8").strip()
         self.assertIn(f"**{spec_version}**", readme)
-        self.assertIn("**987**", readme)
+        self.assertIn("**988**", readme)
         self.assertIn("tzdata", readme)
         self.assertIn("compile only", readme.lower())
         self.assertNotIn("skeleton", readme.lower())

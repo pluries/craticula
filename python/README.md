@@ -36,7 +36,7 @@ The package also installs the conformance driver as `craticula-driver`, which th
 
 ## Which spec version it passes
 
-The package passes version **1.0.0** of the Craticula specification: all **987** fixtures of the shared conformance runner (seven backends, 34
+The package passes version **1.0.0** of the Craticula specification: all **988** fixtures of the shared conformance runner (seven backends, 35
 rejections and 13 CSV and TSV writer outputs), with the runner unchanged. The package version (`0.1.0`) moves on its own; see
 [VERSIONING.md](https://github.com/pluries/craticula/blob/main/VERSIONING.md).
 

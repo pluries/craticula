@@ -50,7 +50,7 @@ describe("US3-AS1: every shared rejection fixture is refused at its own stage fo
   const fixtures = rejectionFixtures();
 
   it("finds the 34 fixtures", () => {
-    assert.equal(fixtures.length, 34);
+    assert.equal(fixtures.length, 35);
   });
 
   it("answers each with the expected rejectedAt and reason", () => {

@@ -1192,14 +1192,6 @@ not a condition — the same reasoning the paragraph above already gives for `gr
 fields). See the BM-3 addendum's own remarks on `filterable` now spanning three surfaces (the
 ordinary filter tree, where Lenient MAY still strip it; `setValuesRequest.colId`; and this one) and
 why only the filter tree keeps Lenient's carve-out.
-*A sort colId is held to `sortable` (SC-2).* Every `sortModel` entry's `colId` MUST pass the SC-1 allowlist, and a
-field declared `"sortable": false` is refused exactly like an undeclared one: `rejectedAt: "allowlist"`, reason
-`unknown-field` (the reason `groupable: false` already gets), in Strict mode; Lenient mode drops that sort item, which
-only changes the order of the rows the request already selects, never which rows. `adversarial/029` is the oracle. The
-stable-key tiebreaker SEM-6 appends is minted by the compiler, is not a request sort item, and is not subject to the
-flag. The C# compilers have no allowlist stage for sort colIds (the host checks them before compiling); the C# conformance
-driver acts as that host.
-
 **SC-1's Lenient mode does not apply to either.** Lenient may silently drop an unknown *condition*,
 because the result merely widens and a host can knowingly accept that; neither of these is a
 condition. Dropping a `groupCol` changes which level the response describes — and, with its
@@ -1207,6 +1199,16 @@ condition. Dropping a `groupCol` changes which level the response describes — 
 silently at exactly what the paragraph above rejects loudly. Dropping an aggregation hands the grid
 a response missing the key it asked for, i.e. a column of blanks indistinguishable from real nulls.
 Both are rejected in every mode. Pinned by `spec/fixtures/adversarial/003-unknown-colid-row-group`.
+
+*A sort colId is held to `sortable` (SC-2).* Every `sortModel` entry's `colId` MUST pass the SC-1 allowlist, and a
+field declared `"sortable": false` is refused exactly like an undeclared one: `rejectedAt: "allowlist"`, reason
+`unknown-field` (the reason `groupable: false` already gets), in Strict mode; Lenient mode drops that sort item, which
+only changes the order of the rows the request already selects, never which rows. `adversarial/029` is the oracle. The flag holds at
+every level of a grouped request too, the drill-down leaf included (`adversarial/030`); at a grouped level the compiler resolves
+its own sort keys (the group column, an aggregate's id, GRP-4), and only a name the schema declares is checked for the flag. The
+stable-key tiebreaker SEM-6 appends is minted by the compiler, is not a request sort item, and is not subject to the
+flag. The C# compilers have no allowlist stage for sort colIds (the host checks them before compiling); the C# conformance
+driver acts as that host and models a strict one: it refuses in every mode, so no fixture exercises Lenient's drop.
 
 **GRP-2. A grouping request is *exact* on the protocol's own keys: no case-folding mechanism is
 spelled on any of them.** There are exactly three: the `GROUP BY` key, the drill-down `WHERE`

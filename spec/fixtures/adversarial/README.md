@@ -15,8 +15,8 @@ cases is the request shape.
 
 **`source` (added #1638) is a convention here, not a derivation.** Every other category's `source`
 was read back out of that fixture's own expected artifact's `FROM` clause — the authoritative
-per-fixture answer. These 29 fixtures have no artifact to read (that is the point of the category),
-so all 28 carry `source: "items"`, chosen to match their shared generic goods-shaped field set
+per-fixture answer. These 30 fixtures have no artifact to read (that is the point of the category),
+so 001–029 carry `source: "items"` (030 reuses the group-aggregation schema), chosen to match their shared generic goods-shaped field set
 (`name`/`price`/`quantity`/`amount`/`active`). Nothing in this category depends on the value: no
 case here ever reaches a compiler, so no `FROM` clause is ever emitted. Keep new cases on the same
 value unless one is deliberately testing something about `source` itself.
@@ -72,15 +72,16 @@ safe-parameterization behavior, not here.
 | 027 | `027-zero-width-page-window` | `requestParsing` | `malformed-request` | AG-3, SEC-3, SEC-6 |
 | 028 | `028-unknown-colid-sort-model-after-stable-key` | `allowlist` | `unknown-field` | SC-1, SEC-1, SEC-6, AR-9, SEM-6 |
 | 029 | `029-sortable-false-in-sort-model` | `allowlist` | `unknown-field` | SC-1, SC-2, SEC-1, AR-9, SEM-6 |
+| 030 | `030-sortable-false-in-sort-model-at-drilldown-leaf` | `allowlist` | `unknown-field` | SC-1, SC-2, SEC-1, AR-9, GRP-4 |
 
 ## Breakdown by validation stage
 
-- `allowlist`: 9 (001–003, 019, 024–026, 028, 029)
+- `allowlist`: 10 (001–003, 019, 024–026, 028–030)
 - `resourceLimits`: 8 (004–011)
 - `typeCoercion`: 4 (012–015)
 - `requestParsing`: 8 (016–018, 020–023, 027)
 
-**Total: 29 fixtures.**
+**Total: 30 fixtures.**
 
 ## Notes on construction
 
