@@ -437,6 +437,7 @@ class PythonJobTests(unittest.TestCase):
         for dialect in ("postgres", "mssql", "mysql", "oracle", "sqlite", "mongo", "search"):
             self.assertIn(f'python3 conformance/run.py --driver "python3 python/driver.py" --only "*#{dialect}"', job)
         self.assertIn('python3 conformance/run.py --driver "python3 python/driver.py" --only "*#writer"', job)
+        self.assertIn("bash scripts/pack-smoke-py.sh", job)
         self.assertIn("python3 scripts/lint-sec2-py.py", job)
 
     def test_US4_AS2_it_runs_on_the_minimum_python_and_the_newest_stable_with_pinned_actions_and_no_secret(self):
@@ -1085,6 +1086,89 @@ class NpmPublishWorkflowTests(unittest.TestCase):
     def test_017_US4_AS4_the_public_ci_runs_the_pack_smoke_with_read_only_permissions(self):
         ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
         self.assertIn("bash scripts/pack-smoke-ts.sh", ci)
+        self.assertTrue(is_read_only(ci))
+        self.assertEqual([], secret_references(ci))
+
+class PypiPublishWorkflowTests(unittest.TestCase):
+    """pypi-publish.yml (feature 024, #4263, ADR 0019): run by the maker for a tag `python-vX.Y.Z`, from main. Two jobs: `check` holds no publish
+    identity (tag, version, registry, tests, pack smoke, distributions) and `publish` holds the OIDC token inside the environment `pypi` and runs
+    no repository code. Line checks only, stdlib only."""
+
+    FILE = WORKFLOWS / "pypi-publish.yml"
+
+    def raw(self) -> str:
+        self.assertTrue(self.FILE.is_file(), ".github/workflows/pypi-publish.yml does not exist")
+        return self.FILE.read_text(encoding="utf-8")
+
+    def text(self) -> str:
+        return "\n".join(line for line in self.raw().splitlines() if not line.strip().startswith("#")) + "\n"
+
+    def jobs(self) -> tuple[str, str]:
+        body = "\n" + self.text().split("\njobs:\n", 1)[1]
+        for name in ("check", "publish"):
+            self.assertRegex(body, rf"(?m)^ {{2}}{name}:$")
+        check, publish = body.split("\n  check:\n", 1)[1].split("\n  publish:\n", 1)
+        return check, publish
+
+    def test_024_US2_AS2_it_runs_only_by_manual_dispatch_for_a_tag_from_main_with_read_only_defaults(self):
+        text = self.text()
+        self.assertRegex(text, r"(?m)^on:\n  workflow_dispatch:\n")
+        self.assertNotRegex(text, r"(?m)^  (push|pull_request|pull_request_target|schedule|release|workflow_run):")
+        self.assertIn('"$GITHUB_REF" != "refs/heads/main"', text)
+        self.assertIn("python-v", text)
+        self.assertRegex(text, r"(?m)^permissions:\n  contents: read\n")
+
+    def test_024_US2_AS2_it_holds_no_secret_and_publishes_by_trusted_publishing_with_attestations_behind_the_protected_environment(self):
+        text = self.text()
+        self.assertEqual([], secret_references(text))
+        for token in ("PYPI_TOKEN", "TWINE_PASSWORD", "TWINE_USERNAME", "password:", "api-token"):
+            self.assertNotIn(token, text)
+        _, publish = self.jobs()
+        self.assertRegex(publish, r"(?m)^    environment: pypi$")
+        self.assertIn("pypa/gh-action-pypi-publish@", publish)
+        self.assertIn("attestations: true", publish)
+        self.assertNotIn("repository-url", publish)
+
+    def test_024_US2_AS3_only_the_publish_job_holds_the_identity_and_it_runs_no_repository_code(self):
+        check, publish = self.jobs()
+        self.assertNotIn("id-token", check)
+        self.assertRegex(publish, r"(?m)^      id-token: write$")
+        self.assertNotIn("actions/checkout", publish)
+        for command in ("pip install", "python -m", "bash scripts", "scripts/", "python/", "setup-python", "make "):
+            self.assertNotIn(command, publish)
+
+    def test_024_US2_AS3_every_action_is_pinned_to_a_commit_and_no_event_text_reaches_a_shell(self):
+        self.assertEqual([], unpinned_uses(self.text()))
+        self.assertEqual([], event_expression_in_run(self.text()))
+
+    def test_024_US2_AS4_it_fails_before_publishing_on_a_spent_version_or_a_version_that_is_not_the_tag(self):
+        check, publish = self.jobs()
+        self.assertIn("https://pypi.org/pypi/craticula/$VERSION/json", check)
+        self.assertIn("pyproject.toml", check)
+        self.assertIn("pack-smoke-py.sh", check)
+        self.assertIn("--require-hashes --only-binary :all:", check)
+        self.assertIn("--no-isolation", check)
+        self.assertRegex(publish, r"(?s)needs: check.*gh-action-pypi-publish")
+        self.assertIn("VERSION", publish)
+
+    def test_024_US2_AS2_the_tag_must_exist_and_point_at_the_head_of_main_and_the_digests_are_carried_to_the_publish_job(self):
+        check, publish = self.jobs()
+        self.assertIn("fetch-tags: true", check)
+        self.assertIn('refs/tags/$TAG^{commit}', check)
+        self.assertIn('"$tagged" != "$GITHUB_SHA"', check)
+        self.assertIn("sha256sum", check)
+        self.assertIn("GITHUB_STEP_SUMMARY", check)
+        self.assertIn("needs.check.outputs.wheel_digest", publish)
+        self.assertIn("needs.check.outputs.sdist_digest", publish)
+        self.assertIn("sha256sum", publish)
+
+    def test_024_US4_AS3_it_can_be_dispatched_again_for_the_same_tag_without_state(self):
+        self.assertRegex(self.text(), r"(?m)^concurrency:\n  group: pypi-publish\n  cancel-in-progress: false$")
+        self.assertNotIn("continue-on-error", self.text())
+
+    def test_024_US4_AS4_the_public_ci_runs_the_pack_smoke_with_read_only_permissions(self):
+        ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("bash scripts/pack-smoke-py.sh", ci)
         self.assertTrue(is_read_only(ci))
         self.assertEqual([], secret_references(ci))
 
