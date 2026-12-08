@@ -89,9 +89,9 @@ class RequestFixtureTests(unittest.TestCase):
 
 
 class RejectionFixtureTests(unittest.TestCase):
-    def test_US3_AS2_there_are_33_rejection_fixtures_and_each_gets_its_stage_and_reason(self) -> None:
+    def test_US3_AS2_there_are_34_rejection_fixtures_and_each_gets_its_stage_and_reason(self) -> None:
         cases = rejection_cases()
-        self.assertEqual(33, len(cases))
+        self.assertEqual(34, len(cases))
         for case in cases:
             expected = json.loads((case / "expected" / "rejection.json").read_text(encoding="utf-8"))
             line = json.dumps({"id": "x", "kind": "rejection", "schema": json.loads((case / "schema.json").read_text(encoding="utf-8"))})
@@ -102,7 +102,7 @@ class RejectionFixtureTests(unittest.TestCase):
                 error = json.loads(outcome.line).get("error", {})
                 self.assertEqual((expected["rejectedAt"], expected["reason"]), (error.get("rejectedAt"), error.get("reason")))
 
-    def test_US3_AS2_the_unchanged_runner_passes_the_33_rejection_cases(self) -> None:
+    def test_US3_AS2_the_unchanged_runner_passes_the_34_rejection_cases(self) -> None:
         result = subprocess.run(
             [sys.executable, str(REPO / "conformance" / "run.py"), "--driver", f'"{sys.executable}" "{REPO / "python" / "driver.py"}"', "--only", "*#rejection"],
             capture_output=True,
@@ -111,7 +111,7 @@ class RejectionFixtureTests(unittest.TestCase):
             timeout=180,
         )
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertRegex(result.stdout, r"rejection\s+33\s+0\s+0")
+        self.assertRegex(result.stdout, r"rejection\s+34\s+0\s+0")
 
 
 if __name__ == "__main__":

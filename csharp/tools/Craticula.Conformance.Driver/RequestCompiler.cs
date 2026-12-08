@@ -83,7 +83,7 @@ internal static class RequestCompiler
 
     /// <summary>
     /// A rejection request (<c>conformance-runner.md</c> §2.2) names no backend: the refusal comes before any compiler.
-    /// The driver acts as the host does. It checks every sort colId against the schema first, because the library has no
+    /// The driver acts as the host does. It checks every sort colId against the schema first (declared, and not `sortable: false`, SC-2), because the library has no
     /// allowlist stage for them (a compiler is reached only after the host's check, and refuses an undeclared field with a
     /// <see cref="SqlCompilationException"/> no oracle names), then runs the request through the pinned compile on one
     /// backend. A request that compiles is answered with its artifact, which the runner fails (§4.1).
@@ -110,7 +110,7 @@ internal static class RequestCompiler
                 && item.TryGetProperty("colId", out var colId) && colId.ValueKind == JsonValueKind.String)
             .Select(item => item.GetProperty("colId").GetString()!)
             .Where(colId => !colId.StartsWith(GroupAutoColumnPrefix, StringComparison.Ordinal)
-                && !schema.Fields.ContainsKey(colId))
+                && (!schema.Fields.TryGetValue(colId, out var field) || !field.Sortable))
             .Distinct(StringComparer.Ordinal)
             .Select(colId => new AllowlistViolation(colId, colId, "unknown-field"))
             .ToArray();

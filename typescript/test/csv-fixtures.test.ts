@@ -36,7 +36,7 @@ function lineFor(id: string, dir: string): string {
 describe("US1-AS1: the writer fixtures", () => {
   const cases = writerCases();
 
-  it("finds the 12 writer fixtures", () => assert.equal(cases.length, 12));
+  it("finds the 13 writer fixtures", () => assert.equal(cases.length, 13));
 
   for (const { id, dir, expected } of cases) {
     it(`${id} writes the expected bytes`, () => {

@@ -47,7 +47,7 @@ def writer_cases() -> list[Path]:
 class WriterFixtureTests(unittest.TestCase):
     def test_US1_AS2_every_writer_fixture_is_written_byte_for_byte_and_twice_the_same(self) -> None:
         cases = writer_cases()
-        self.assertEqual(12, len(cases))
+        self.assertEqual(13, len(cases))
         for case in cases:
             request = {
                 "id": "w",

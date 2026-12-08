@@ -65,7 +65,7 @@ public class PostgresConformanceFixtureTests
         ("filter-tree", 15),
         ("sort-paging", 17),
         ("ag-grid-majors", 6),
-        ("page-export", 26)
+        ("page-export", 27)
     ];
 
     /// <summary>
@@ -200,7 +200,7 @@ public class PostgresConformanceFixtureTests
         // and authored page-export/023, and #1644's review pass added group-aggregation/023 — the one
         // case carrying both a consumed groupKeys and a filterModel, which pins GRP-5's
         // drill-down-leads clause order in `params`.
-        Assert.Equal(236, InScopeFixtures.Count);
+        Assert.Equal(237, InScopeFixtures.Count);
         Assert.Empty(ExcludedFixtures);
     }
 
@@ -241,7 +241,7 @@ public class PostgresConformanceFixtureTests
                 .EnumerateFiles(RepoPaths.Fixture(category), "postgres.artifact.json", SearchOption.AllDirectories)
                 .Count());
 
-        Assert.Equal(246, onDisk);
+        Assert.Equal(247, onDisk);
         Assert.Equal(10, excludedCategoryArtifacts);
         Assert.Equal(onDisk - excludedCategoryArtifacts - ExcludedFixtures.Count, InScopeFixtures.Count);
     }

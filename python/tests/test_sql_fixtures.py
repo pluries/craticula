@@ -27,7 +27,7 @@ def compiled(case: Path, dialect: str) -> dict[str, object]:
 
 class SqlFixtureTests(unittest.TestCase):
     def test_US1_AS1_US2_AS1_every_artifact_of_every_sql_dialect_is_produced_text_for_text(self) -> None:
-        counts = {"postgres": 246, "mssql": 61, "mysql": 57, "oracle": 55, "sqlite": 57}
+        counts = {"postgres": 247, "mssql": 61, "mysql": 57, "oracle": 55, "sqlite": 57}
         for dialect in DIALECTS:
             cases = artifact_cases(dialect)
             self.assertEqual(counts[dialect], len(cases), dialect)

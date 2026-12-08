@@ -1192,6 +1192,14 @@ not a condition — the same reasoning the paragraph above already gives for `gr
 fields). See the BM-3 addendum's own remarks on `filterable` now spanning three surfaces (the
 ordinary filter tree, where Lenient MAY still strip it; `setValuesRequest.colId`; and this one) and
 why only the filter tree keeps Lenient's carve-out.
+*A sort colId is held to `sortable` (SC-2).* Every `sortModel` entry's `colId` MUST pass the SC-1 allowlist, and a
+field declared `"sortable": false` is refused exactly like an undeclared one: `rejectedAt: "allowlist"`, reason
+`unknown-field` (the reason `groupable: false` already gets), in Strict mode; Lenient mode drops that sort item, which
+only changes the order of the rows the request already selects, never which rows. `adversarial/029` is the oracle. The
+stable-key tiebreaker SEM-6 appends is minted by the compiler, is not a request sort item, and is not subject to the
+flag. The C# compilers have no allowlist stage for sort colIds (the host checks them before compiling); the C# conformance
+driver acts as that host.
+
 **SC-1's Lenient mode does not apply to either.** Lenient may silently drop an unknown *condition*,
 because the result merely widens and a host can knowingly accept that; neither of these is a
 condition. Dropping a `groupCol` changes which level the response describes — and, with its
@@ -1816,9 +1824,11 @@ chunking, the CSV writer, its formatting and injection hardening, and the row-co
 compiled form and are **not restated here**; the TRD §6.1 prose is their normative home. #1651 built
 the writer half of EXP-4/EXP-5, #1652 EXP-6's injection hardening and #1653 EXP-5's per-field format
 overrides, and their oracle is the
-byte-exact `expected/export.csv`/`.tsv` files in `page-export/012`-`020`, `/022`, `/025` and `/026` —
-twelve of that category's twenty-six cases, which is every writer-facing one except `021` (EXP-7's row
-limit produces no output to compare). See the category README for the file shapes. #1652 also
+byte-exact `expected/export.csv`/`.tsv` files in `page-export/012`-`020`, `/022`, `/025`, `/026` and `/027` —
+thirteen of that category's twenty-seven cases, which is every writer-facing one except `021` (EXP-7's row
+limit produces no output to compare). `027` pins one fact about the scope: a `date` or `datetime` cell is rendered
+from the host's schema `datePattern`, never from a request, so a pattern whose literal starts with `=` writes `=05`
+and the writer does not prefix it; the pattern is the host's own trust. See the category README for the file shapes. #1652 also
 **narrowed EXP-6's scope**, and that narrowing is stated at EXP-6 itself in the TRD — deliberately not
 here, and not in summary either: it turns on a distinction fine enough (which spelling of the type
 test, not just which types) that a second copy would be wrong within a story or two.

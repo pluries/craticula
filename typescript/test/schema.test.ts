@@ -56,8 +56,8 @@ function refusal(schema: unknown): string {
 describe("US1-AS1: every fixture schema is accepted and valid under grid-schema.schema.json", () => {
   const all = fixtureSchemas();
 
-  it("finds 284 schemas", () => {
-    assert.equal(all.length, 284);
+  it("finds 286 schemas", () => {
+    assert.equal(all.length, 286);
   });
 
   it("accepts each one and Ajv agrees", () => {

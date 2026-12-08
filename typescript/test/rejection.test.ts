@@ -49,8 +49,8 @@ describe("US3: the hello declares the rejection capability", () => {
 describe("US3-AS1: every shared rejection fixture is refused at its own stage for its own reason", () => {
   const fixtures = rejectionFixtures();
 
-  it("finds the 33 fixtures", () => {
-    assert.equal(fixtures.length, 33);
+  it("finds the 34 fixtures", () => {
+    assert.equal(fixtures.length, 34);
   });
 
   it("answers each with the expected rejectedAt and reason", () => {

@@ -47,7 +47,7 @@ function casesFor(dialect: string): Case[] {
   return found;
 }
 
-const COUNTS: Readonly<Record<string, number>> = { postgres: 246, mssql: 61, mysql: 57, oracle: 55, sqlite: 57, mongo: 232, search: 231 };
+const COUNTS: Readonly<Record<string, number>> = { postgres: 247, mssql: 61, mysql: 57, oracle: 55, sqlite: 57, mongo: 232, search: 231 };
 
 for (const dialect of DIALECTS) {
   describe(`US1-AS1, US2-AS1: the ${dialect} artifact of every fixture that carries one (a document backend is compared whole, key order included)`, () => {

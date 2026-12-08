@@ -40,14 +40,14 @@ public class CsvWriterConformanceFixtureTests
     /// delimiter presets and BOM on/off, #1651's DoD), <c>025</c> (tab, authored by #1651 because
     /// nothing pinned TSV output bytes), <c>016</c>-<c>020</c> plus <c>022</c> (EXP-6's six trigger
     /// characters, converted from prose by #1652 together with the prefixing they document), and
-    /// <c>026</c> (EXP-5's per-field date pattern and decimal separator, authored by #1653 — the
+    /// <c>027</c> (a date pattern literal is not an EXP-6 trigger, spec 025) and <c>026</c> (EXP-5's per-field date pattern and decimal separator, authored by #1653 — the
     /// fixture the category README had reserved for the legal <c>;</c>+<c>,</c> pairing since #1651).
     /// That is every writer-documenting case in the category but one: <c>021</c> is EXP-7's row limit,
     /// which is an execution-adapter concern with no writer output at all.</para>
     /// </summary>
     private static readonly (string Category, int Expected)[] InScopeCategories =
     [
-        ("page-export", 12)
+        ("page-export", 13)
     ];
 
     /// <summary>
@@ -290,14 +290,14 @@ public class CsvWriterConformanceFixtureTests
     }
 
     [Fact]
-    public void The_Writer_Suite_Is_All_12_Fixtures_That_Carry_A_Row_Stream()
+    public void The_Writer_Suite_Is_All_13_Fixtures_That_Carry_A_Row_Stream()
     {
         // 12 with NOTHING subtracted: #1651's five (012-015, 025), the six EXP-6 hostile-value cases
         // #1652 converted from prose (016-020, 022) — which exhausted the converted-from-prose supply,
         // as this comment said at 11 — and #1653's 026, which is therefore a NEW fixture, authored for
         // EXP-5's per-field overrides. 021 (EXP-7's row limit) still has no writer output at all, so a
         // thirteenth again means a new case rather than a conversion.
-        Assert.Equal(12, InScopeFixtures.Count);
+        Assert.Equal(13, InScopeFixtures.Count);
         Assert.Empty(ExcludedFixtures);
     }
 

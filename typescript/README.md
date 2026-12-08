@@ -4,8 +4,8 @@ Compiles AG Grid server-side row model (SSRM) requests into native, injection-sa
 SQLite, MongoDB and OpenSearch, and writes safe CSV and TSV exports. It only compiles: it never opens a connection or runs a query.
 Values are always bound parameters, names come only from the schema you declare, and request size is capped.
 
-This is the TypeScript port of the [Craticula](https://github.com/pluries/craticula) library. It passes spec version 1.0.0 (984 conformance cases:
-seven backends, 33 shared rejections and 12 CSV writer outputs), graded by the same runner as the C# reference. It needs Node 22 or newer, has
+This is the TypeScript port of the [Craticula](https://github.com/pluries/craticula) library. It passes spec version 1.0.0 (987 conformance cases:
+seven backends, 34 shared rejections and 13 CSV writer outputs), graded by the same runner as the C# reference. It needs Node 22 or newer, has
 no runtime dependency and ships ES modules only. Version 0.x: the public API may still change.
 
 ```ts
@@ -43,7 +43,7 @@ four. MongoDB and OpenSearch artifacts and the CSV writer follow in the same dri
 Before that, every request goes through the stages a host runs: the AG Grid request becomes the IR, then the allowlist over every
 column it names (sort, group, aggregation, set-values target, filter), the SEC-3 limits (depth 8, 64 leaves, 1,000 values in a set,
 page size 1,000, each configurable and none switchable off) and the coercion of values to the declared field types. The driver
-declares the `rejection` capability, so the 33 shared rejection fixtures run against it:
+declares the `rejection` capability, so the 34 shared rejection fixtures run against it:
 
 ```bash
 python3 ../conformance/run.py --driver "node dist/src/driver.js" --only "*#rejection"
