@@ -13,7 +13,7 @@ from .backends import BACKENDS
 from .stages import check_request
 
 #: The spec version this driver targets (`spec/VERSION`); a test keeps the two equal.
-SPEC_VERSION = "1.0.0"
+SPEC_VERSION = "2.0.0"
 MIN_PYTHON = (3, 11)
 
 _NO_ID = "it is not a JSON object with a readable string 'id'"

@@ -4,7 +4,7 @@ Compiles AG Grid server-side row model (SSRM) requests into native, injection-sa
 SQLite, MongoDB and OpenSearch, and writes safe CSV and TSV exports. It only compiles: it never opens a connection or runs a query.
 Values are always bound parameters, names come only from the schema you declare, and request size is capped.
 
-This is the TypeScript port of the [Craticula](https://github.com/pluries/craticula) library. It passes spec version 1.0.0 (988 conformance cases:
+This is the TypeScript port of the [Craticula](https://github.com/pluries/craticula) library. It passes spec version 2.0.0 (988 conformance cases:
 seven backends, 35 shared rejections and 13 CSV writer outputs), graded by the same runner as the C# reference. It needs Node 22 or newer, has
 no runtime dependency and ships ES modules only. Version 0.x: the public API may still change.
 

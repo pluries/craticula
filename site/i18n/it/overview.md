@@ -2,17 +2,17 @@
 translates: overview
 title: Panoramica
 description: Che cos'è Craticula, che cosa compila e a che punto è.
-source_fingerprint: cb2f7ba8d0a8f913a3ba9325faa592f2848c491ea50ec01ab0f778647e71ecf8
+source_fingerprint: 5563705bd7903aab6c2f95a913874de78e323ff8c67b1a81739a22832e517eae
 drafter: claude
-drafted_on: 2026-11-27
-status: approved
+drafted_on: 2026-12-09
+status: machine-drafted
 ---
 # Craticula {#craticula}
 
 [![CI](https://github.com/pluries/craticula/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pluries/craticula/actions/workflows/ci.yml)
 [![coverage gate](https://img.shields.io/badge/coverage%20gate-%E2%89%A590%25%20per%20assembly-brightgreen)](https://github.com/pluries/craticula/actions/workflows/ci.yml)
 [![license](https://img.shields.io/github/license/pluries/craticula)](LICENSE)
-[![spec version](https://img.shields.io/badge/spec-1.0.0-blue)](spec/VERSION)
+[![spec version](https://img.shields.io/badge/spec-2.0.0-blue)](spec/VERSION)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/pluries/craticula/badge)](https://scorecard.dev/viewer/?uri=github.com/pluries/craticula)
 
 > Un compilatore, non un client: tradurre le richieste AG Grid Server-Side Row Model in query
@@ -134,7 +134,7 @@ vetrina che installa i pacchetti pubblicati da nuget.org, come farebbe un utiliz
 
 | Versione della specifica | Target .NET |
 |---|---|
-| 1.0.0 | net10.0 |
+| 2.0.0 | net10.0 |
 
 I pacchetti puntano a `net10.0`. Funzionano anche sul runtime .NET 11: la compilazione e i test offline passano con il .NET SDK 11.0.100 (verificato il 2026-11-27; il ragionamento è in ADR-0015).
 

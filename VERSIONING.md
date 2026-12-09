@@ -85,7 +85,7 @@ stated in its README and checked against `spec/VERSION` by a test. A version the
 
 | Package | Version | Spec version | Runtime |
 |---|---|---|---|
-| `craticula` (npm, TypeScript) | 0.1.0, not published yet | 1.0.0 | Node 22 or newer, ES modules only |
+| `craticula` (npm, TypeScript) | 0.1.0, not published yet | 2.0.0 | Node 22 or newer, ES modules only |
 
 ### The Python package
 
@@ -96,7 +96,7 @@ against `spec/VERSION` by a test. A version the registry has accepted is never p
 
 | Package | Version | Spec version | Runtime |
 |---|---|---|---|
-| `craticula` (PyPI, Python) | 0.1.0, not published yet | 1.0.0 | Python 3.11 or newer, no dependency |
+| `craticula` (PyPI, Python) | 0.1.0, not published yet | 2.0.0 | Python 3.11 or newer, no dependency |
 
 ## What is a breaking change
 
