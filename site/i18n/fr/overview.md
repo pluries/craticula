@@ -5,7 +5,7 @@ description: Ce qu'est Craticula, ce qu'il compile et où il en est.
 source_fingerprint: 5563705bd7903aab6c2f95a913874de78e323ff8c67b1a81739a22832e517eae
 drafter: claude
 drafted_on: 2026-12-09
-status: machine-drafted
+status: approved
 ---
 # Craticula {#craticula}
 
