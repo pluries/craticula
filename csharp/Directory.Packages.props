@@ -51,7 +51,7 @@
     <PackageVersion Include="Testcontainers.Elasticsearch" Version="4.16.0" />
     <PackageVersion Include="Npgsql" Version="10.0.3" />
     <PackageVersion Include="MySqlConnector" Version="2.6.2" />
-    <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.1.0" />
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <!-- #2882 (story #2880, OQ-6): Oracle joins the execution-equality tier, approved in docs/compliance/tech-stack.approved.md on
          2026-10-22 and used by Craticula.Integration.Tests only (AR-3), never by a package under csharp/src/.
          Oracle.ManagedDataAccess.Core is under Oracle's own free-use terms (not open source), so it is allowed in test code
@@ -67,7 +67,7 @@
          10.0.13. Oracle.ManagedDataAccess.Core (#2882) depends on 8.0.1, which carries the same two advisories. Craticula.Integration.Tests
          references it directly to lift the transitive version; drop both lines once a SqlClient release and an Oracle driver
          release both depend on a patched version. 10.0.13 matches this repo's net10.0 release line. -->
-    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
     <!-- #3032: the test tooling moved to the newest releases at least two weeks old on 2026-10-25 (nuget.org): coverlet.collector 10.1.0,
          Microsoft.NET.Test.Sdk 18.10.1 (18.11.0 was 11 days old; taken by #3263 on 2026-10-28, 15 days old), xunit.runner.visualstudio 4.0.1. Each was tried alone against the offline suite;
          scripts/coverage.sh gave the same line coverage per assembly as with coverlet 6.0.4. xunit stays 2.9.3 (the v3 move is out of scope). -->
