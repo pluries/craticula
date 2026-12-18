@@ -37,9 +37,18 @@ function requireDeclaredSortColumns(schema: GridSchema, requestValue: unknown): 
 export function prepareRow(schemaValue: unknown, requestValue: unknown, options: ParseOptions = {}, countMode = false): PreparedRow {
   const schema = parseSchema(schemaValue);
   const parsed = parseRequest(requestValue, schema, options);
-  // A grouped level sorts by its group column or an aggregate's id (GRP-4): the builder resolves those, so the schema check is for flat requests.
-  if (!countMode && parsed.ir.group === undefined) checkColumns(schema, (parsed.ir.sort ?? []).map((item) => item.field), "sort");
-  const staged: Ir = countMode ? { ...parsed.ir, page: { mode: "none" } } : parsed.ir;
+  // A grouped level sorts by its group column or an aggregate's id (GRP-4): the builder resolves those, so only the `sortable` flag is checked there.
+  // Lenient mode drops a sort item the check refuses, Strict mode throws.
+  let ir0: Ir = parsed.ir;
+  if (!countMode && ir0.sort !== undefined) {
+    const kept = new Set(checkColumns(schema, ir0.sort.map((item) => item.field), ir0.group === undefined ? "sort" : "sortLevel"));
+    const remaining = ir0.sort.filter((item) => kept.has(item.field));
+    if (remaining.length !== ir0.sort.length) {
+      const { sort: _dropped, ...rest } = ir0;
+      ir0 = remaining.length > 0 ? { ...rest, sort: remaining } : rest;
+    }
+  }
+  const staged: Ir = countMode ? { ...ir0, page: { mode: "none" } } : ir0;
   const ir = processRow(staged, schema);
   return parsed.export === undefined ? { schema, ir } : { schema, ir, export: parsed.export };
 }

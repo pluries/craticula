@@ -1,0 +1,4 @@
+def build(dialect, value):
+    if (text := value):
+        return f"SELECT {text} FROM t"
+    return "SELECT 1"

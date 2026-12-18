@@ -1,0 +1,6 @@
+class Artifact:
+    pass
+
+
+def build(dialect, inner, request):
+    return Artifact(sql=" ".join([inner, request.schema.source]))

@@ -2,9 +2,9 @@
 translates: overview
 title: Übersicht
 description: Was Craticula ist, was es kompiliert und wo es steht.
-source_fingerprint: cb2f7ba8d0a8f913a3ba9325faa592f2848c491ea50ec01ab0f778647e71ecf8
+source_fingerprint: 5563705bd7903aab6c2f95a913874de78e323ff8c67b1a81739a22832e517eae
 drafter: claude
-drafted_on: 2026-11-27
+drafted_on: 2026-12-09
 status: approved
 ---
 # Craticula {#craticula}
@@ -12,7 +12,7 @@ status: approved
 [![CI](https://github.com/pluries/craticula/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pluries/craticula/actions/workflows/ci.yml)
 [![coverage gate](https://img.shields.io/badge/coverage%20gate-%E2%89%A590%25%20per%20assembly-brightgreen)](https://github.com/pluries/craticula/actions/workflows/ci.yml)
 [![license](https://img.shields.io/github/license/pluries/craticula)](LICENSE)
-[![spec version](https://img.shields.io/badge/spec-1.0.0-blue)](spec/VERSION)
+[![spec version](https://img.shields.io/badge/spec-2.0.0-blue)](spec/VERSION)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/pluries/craticula/badge)](https://scorecard.dev/viewer/?uri=github.com/pluries/craticula)
 
 > Ein Compiler, kein Client: Anfragen des AG Grid Server-Side Row Model in native, sichere
@@ -134,7 +134,7 @@ Schaufenster, das die veröffentlichten Pakete von nuget.org installiert, so wie
 
 | Spezifikationsversion | .NET-Ziel |
 |---|---|
-| 1.0.0 | net10.0 |
+| 2.0.0 | net10.0 |
 
 Die Pakete zielen auf `net10.0`. Sie laufen auch auf der .NET-11-Runtime: Der Build und die Offline-Tests bestehen mit dem .NET SDK 11.0.100 (geprüft am 2026-11-27; die Begründung steht in ADR-0015).
 

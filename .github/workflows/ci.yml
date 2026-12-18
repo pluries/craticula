@@ -232,3 +232,38 @@ jobs:
 
       - name: Conformance runner against the driver (sort-paging, PostgreSQL)
         run: python3 conformance/run.py --driver "python3 python/driver.py" --only "sort-paging/*#postgres"
+
+      - name: Conformance runner against the driver (rejections)
+        run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#rejection"
+
+      - name: Conformance runner against the driver (postgres)
+        run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#postgres"
+
+      - name: Conformance runner against the driver (mssql)
+        run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#mssql"
+
+      - name: Conformance runner against the driver (mysql)
+        run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#mysql"
+
+      - name: Conformance runner against the driver (oracle)
+        run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#oracle"
+
+      - name: Conformance runner against the driver (sqlite)
+        run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#sqlite"
+
+      - name: Conformance runner against the driver (mongo)
+        run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#mongo"
+
+      - name: Conformance runner against the driver (search)
+        run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#search"
+
+      - name: Conformance runner against the driver (the 12 CSV and TSV writer outputs)
+        run: python3 conformance/run.py --driver "python3 python/driver.py" --only "*#writer"
+
+      # The package as a user gets it (feature 024): both distributions built and inspected, the wheel installed into an empty environment and graded by the runner.
+      - name: Pack smoke (Python package)
+        run: bash scripts/pack-smoke-py.sh
+
+      # SEC-2 for the Python query builders: only a placeholder, a quoted identifier or a constant may be spliced into query text.
+      - name: SEC-2 lint (Python query builders)
+        run: python3 scripts/lint-sec2-py.py

@@ -1,0 +1,6 @@
+def path_of(name):
+    return name
+
+
+def stage(request):
+    return {path_of(request.field): 1}

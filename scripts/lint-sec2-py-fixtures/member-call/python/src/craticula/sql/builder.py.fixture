@@ -1,0 +1,2 @@
+def build(dialect, request):
+    return f"SELECT * FROM t ORDER BY {request.sort.upper()}"

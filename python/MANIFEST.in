@@ -1,0 +1,5 @@
+# The source distribution holds the package and its metadata and nothing else (feature 024, FR-002): setuptools would add tests/ by default.
+prune tests
+prune src/craticula.egg-info
+exclude driver.py requirements-dev.txt requirements-release.txt .coverage
+global-exclude __pycache__ *.py[cod]

@@ -1,0 +1,1 @@
+gate python/src/craticula/mongo/builder.py.fixture::path_of | the schema gate

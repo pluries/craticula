@@ -1,0 +1,1 @@
+trust python/src/craticula/sql/builder.py.fixture | column | a parameter that arrives quoted

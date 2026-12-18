@@ -1,0 +1,3 @@
+def build(dialect, field, value):
+    column = dialect.quote_identifier(field)
+    return f"SELECT * FROM t WHERE {column} = '{value}'"

@@ -12,7 +12,7 @@ SCHEMA = {
     "stableKey": "id",
     "fields": {
         "id": {"type": "int64", "physical": {"sql": {"column": "id"}}},
-        "lastName": {"type": "string", "physical": {"sql": {"column": "last_name"}}},
+        "lastName": {"type": "string", "groupable": True, "physical": {"sql": {"column": "last_name"}}},
     },
 }
 
@@ -37,10 +37,9 @@ def answered(line: str) -> dict[str, object]:
 
 
 class HelloTests(unittest.TestCase):
-    def test_US2_AS1_the_hello_names_the_implementation_the_spec_version_and_one_backend(self) -> None:
+    def test_US2_AS1_the_hello_names_the_implementation_the_spec_version_and_the_seven_backends(self) -> None:
         hello = json.loads(hello_line())["hello"]
-        self.assertEqual({"impl": "python", "specVersion": SPEC_VERSION, "backends": ["postgres"]}, hello)
-        self.assertNotIn("capabilities", hello)
+        self.assertEqual({"impl": "python", "specVersion": SPEC_VERSION, "backends": ["postgres", "mssql", "mysql", "oracle", "sqlite", "mongo", "search"], "capabilities": ["rejection", "writer"]}, hello)
 
     def test_US2_AS1_the_hello_is_one_compact_line(self) -> None:
         self.assertNotIn("\n", hello_line())
@@ -65,19 +64,23 @@ class AnswerTests(unittest.TestCase):
         self.assertEqual(["dialect", "sql", "params"], list(json.loads(outcome.line)["artifact"]))
 
     def test_US2_AS3_an_unsupported_request_gets_an_error_and_the_session_continues(self) -> None:
-        cases = [
-            request(backend="mssql"),
-            request(kind="rejection"),
-            request(agGridRequest={"startRow": 0, "endRow": 10, "filterModel": {"lastName": {"filterType": "text", "type": "equals", "filter": "x"}}}),
-            request(agGridRequest={"startRow": 0, "endRow": 10, "rowGroupCols": [{"id": "lastName"}]}),
-            request(agGridRequest={"startRow": 0, "endRow": 10, "pivotMode": True}),
+        cases: list[tuple[str, str]] = [
+            (request(backend="cassandra"), "Unsupported"),
+            (request(kind="bogus"), "Unsupported"),
+            (request(agGridRequest={"startRow": 0, "endRow": 10, "pivotMode": True}), "InvalidRequest"),
         ]
-        for line in cases:
+        for line, expected in cases:
             with self.subTest(line=line[:80]):
                 reply = answered(line)
                 self.assertEqual("case-1", reply["id"])
-                self.assertEqual("Unsupported", reply["error"]["kind"])  # type: ignore[index]
+                self.assertEqual(expected, reply["error"]["kind"])  # type: ignore[index]
                 self.assertNotIn("artifact", reply)
+
+    def test_US3_AS1_a_rejection_request_is_accepted_or_answered_with_its_stage_and_reason(self) -> None:
+        accepted = answered(request(kind="rejection"))
+        self.assertEqual({"accepted": True}, accepted["artifact"])
+        refused = answered(request(kind="rejection", agGridRequest={"filterModel": {"ghost": {"filterType": "text", "type": "equals", "filter": "x"}}}))
+        self.assertEqual({"rejectedAt": "allowlist", "reason": "unknown-field"}, {key: refused["error"][key] for key in ("rejectedAt", "reason")})  # type: ignore[index]
 
     def test_US2_AS4_a_hostile_sort_column_is_refused_and_never_reaches_the_sql(self) -> None:
         hostile = 'x"; DROP TABLE t; --'

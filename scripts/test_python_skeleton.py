@@ -50,5 +50,47 @@ class DecisionRecordTests(unittest.TestCase):
             self.assertIn(needle, text)
 
 
+    def test_020_the_approved_stack_lists_the_development_only_schema_checker(self):
+        text = STACK.read_text(encoding="utf-8")
+        for needle in ("jsonschema", "rpds-py", "referencing", "attrs"):
+            self.assertIn(needle, text)
+
+
+class ThreatModelTests(unittest.TestCase):
+    MODEL = ROOT / "docs" / "architecture" / "threat-model.md"
+
+    @unittest.skipUnless((ROOT / "docs").is_dir(), PRIVATE)
+    def test_020_the_threat_model_has_the_python_request_parser_rows(self):
+        rows = [line for line in self.MODEL.read_text(encoding="utf-8").splitlines() if "spec 020" in line and line.startswith(("| T11 ", "| D8 ", "| I8 "))]
+        text = " ".join(rows).lower()
+        for needle in ("tampering", "denial of service", "information disclosure", "allowlist", "nesting", "stack"):
+            self.assertIn(needle, text)
+        self.assertEqual(3, len(rows))
+
+    @unittest.skipUnless((ROOT / "docs").is_dir(), PRIVATE)
+    def test_021_the_threat_model_has_the_python_sql_compiler_rows(self):
+        rows = [line for line in self.MODEL.read_text(encoding="utf-8").splitlines() if "spec 021" in line and line.startswith(("| T12 ", "| D9 ", "| I9 "))]
+        text = " ".join(rows).lower()
+        for needle in ("tampering", "denial of service", "information disclosure", "bound parameter", "quote_identifier", "sec-2"):
+            self.assertIn(needle, text)
+        self.assertEqual(3, len(rows))
+
+    @unittest.skipUnless((ROOT / "docs").is_dir(), PRIVATE)
+    def test_022_the_threat_model_has_the_python_document_engine_rows(self):
+        rows = [line for line in self.MODEL.read_text(encoding="utf-8").splitlines() if "spec 022" in line and line.startswith(("| T13 ", "| D10 ", "| I10 "))]
+        text = " ".join(rows).lower()
+        for needle in ("tampering", "denial of service", "information disclosure", "script", "sec-2", "maxtimems"):
+            self.assertIn(needle, text)
+        self.assertEqual(3, len(rows))
+
+    @unittest.skipUnless((ROOT / "docs").is_dir(), PRIVATE)
+    def test_023_the_threat_model_has_the_python_csv_writer_rows(self):
+        rows = [line for line in self.MODEL.read_text(encoding="utf-8").splitlines() if "spec 023" in line and line.startswith(("| T14 ", "| D11 ", "| I11 "))]
+        text = " ".join(rows).lower()
+        for needle in ("tampering", "denial of service", "information disclosure", "formula", "sink", "abort"):
+            self.assertIn(needle, text)
+        self.assertEqual(3, len(rows))
+
+
 if __name__ == "__main__":
     unittest.main()

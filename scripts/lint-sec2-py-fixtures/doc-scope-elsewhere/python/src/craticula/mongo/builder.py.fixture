@@ -1,0 +1,10 @@
+def _stage(name):
+    return {name: 1}
+
+
+def other(request):
+    return {request.field: 1}
+
+
+def build():
+    return _stage("$match")

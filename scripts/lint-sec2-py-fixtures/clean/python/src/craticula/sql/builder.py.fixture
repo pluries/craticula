@@ -1,0 +1,7 @@
+_KEYWORD = "SELECT"
+
+
+def build(dialect, sink, field, value):
+    column = dialect.quote_identifier(field)
+    placeholder = sink.bind(value)
+    return f"{_KEYWORD} * FROM t WHERE {column} = {placeholder}"

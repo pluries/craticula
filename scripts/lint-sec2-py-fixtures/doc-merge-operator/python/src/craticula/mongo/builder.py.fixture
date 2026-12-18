@@ -1,0 +1,4 @@
+def stage(request):
+    body = {"$match": 1}
+    body |= request.extra
+    return body

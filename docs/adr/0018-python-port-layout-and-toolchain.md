@@ -22,7 +22,7 @@ it, and how those tools are locked. The TypeScript port answered the same questi
 4. **Packaging**: `pyproject.toml` with `setuptools` as the build backend, a `src` layout, and `requires-python = ">=3.11"`. The
    skeleton is private (the `Private :: Do Not Upload` classifier) and named `craticula-python-skeleton`; the public name is decided
    with the first release. Nothing is built or published by this feature.
-5. **Dependencies**: zero runtime dependencies. The development tools are two (`mypy`, `coverage`) in a `dev` dependency group, each
+5. **Dependencies**: zero runtime dependencies (amended 2026-12-08 by ADR-0019: `tzdata`, on Windows only). The development tools are two (`mypy`, `coverage`) in a `dev` dependency group, each
    pinned to an exact version at least 14 days old; the limit is three.
 6. **Locking**: `requirements-dev.txt` (a `.txt` file, because Dependabot reads only `.txt` requirement files) pins every development package, with the SHA-256 of every wheel of the release, and is installed
    with `pip install --require-hashes --only-binary :all:`. That is the equivalent of `npm ci`: it installs exactly the locked files and

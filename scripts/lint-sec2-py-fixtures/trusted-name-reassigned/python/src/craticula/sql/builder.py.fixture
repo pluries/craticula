@@ -1,0 +1,3 @@
+def build(dialect, request):
+    column = request.col_id
+    return f"SELECT {column} FROM t"

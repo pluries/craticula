@@ -1,0 +1,5 @@
+{
+  "rejectedAt": "allowlist",
+  "reason": "unknown-field",
+  "note": "colId 'costBasis' referenced by sortModel is present in GridSchema.fields but declared sortable:false (SC-2) - Strict rejects it with the same reason an undeclared sort colId gets."
+}

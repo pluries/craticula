@@ -1,0 +1,5 @@
+def build(dialect, request):
+    template = " WHERE %s"
+    sql = "SELECT * FROM t"
+    sql += template % request.schema.source
+    return sql

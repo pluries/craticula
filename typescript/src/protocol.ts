@@ -8,7 +8,7 @@ import { JsonError, readJson } from "./json.js";
 import { checkRequest } from "./stages.js";
 
 /** The spec version this driver targets (`spec/VERSION`); a test keeps the two equal. */
-export const SPEC_VERSION = "1.0.0";
+export const SPEC_VERSION = "2.0.0";
 export const MIN_NODE_MAJOR = 22;
 
 export function assertSupportedNode(version: string): void {

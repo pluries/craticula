@@ -20,7 +20,7 @@ the category except `021`; see the shape note below.
 
 ## Shape notes specific to this category
 
-- **Export wire-contract extension.** Fixtures 004-026 carry `exportFormat`/`exportScope`/
+- **Export wire-contract extension.** Fixtures 004-027 carry `exportFormat`/`exportScope`/
   `exportColumns` directly on `agGridRequest.json`, **alongside** the normal
   `filterModel`/`sortModel`/`startRow`/`endRow` fields — EXP-1 is an *extension* of the AG Grid
   SSRM wire request, not a separate request shape. Fixtures 001-003 (plain AG-3 paging) omit the
@@ -118,7 +118,7 @@ the category except `021`; see the shape note below.
   suite carrying a `label` — which appears in **no** artifact, since a header is the CSV writer's
   (EXP-4), exactly as 008's three `header` overrides appear in none of its three arms.
 - **A projection appears if and only if the request is an EXPORT (EXP-1(b)), and 001-003 are the
-  baseline that proves it.** Fixtures 004-026 carry export members and therefore name their output
+  baseline that proves it.** Fixtures 004-027 carry export members and therefore name their output
   columns: Postgres a `SELECT` list, MongoDB a trailing `$project`, and Search nothing at all
   (OSE-13). Fixtures **001-003 carry no export member** and render `SELECT *` with no `$project`,
   exactly like every other ordinary row query in the suite — GRP-3's carve-out, which EXP-1(b)
@@ -179,13 +179,14 @@ the category except `021`; see the shape note below.
 | 024 | `024-export-all-ignores-drill-down-group-keys` | Export discards a **non-empty `groupKeys`** too — no drill-down predicate, no grouped level | EXP-1 (group-export carve-out), EXP-1(a) |
 | 025 | `025-tsv-writer-tab-delimited` | `exportFormat: "tsv"` makes the writer emit tabs, and a tab inside a value is quoted while a `,`/`;` is not — **byte-exact**, with a compiled arm byte-identical to 012's | EXP-4, EXP-8 |
 | 026 | `026-csv-writer-per-field-format-overrides` | Per-field `datePattern` and `decimalSeparator` from **schema config**, on two different fields of one row, five untouched beside them — **byte-exact**, with a compiled arm byte-identical to 013's; the legal `;`+`,` locale pairing this README had reserved | EXP-5, EXP-8 |
+| 027 | `027-csv-writer-date-pattern-literal-not-hardened` | A `datePattern` literal that starts with `=` writes `=05` and is **not** prefixed: a date cell is outside EXP-6's scope, the pattern being the host's | EXP-5, EXP-6, SC-2 |
 
 ## Backend coverage
 
 Per `spec/fixtures/README.md`'s policy, these are general/structural fixtures: Postgres + Mongo +
 shared Search, except:
 
-- Fixtures 012-020, 022, 025 and 026 (CSV/TSV writer behavior + hostile values + per-field formats):
+- Fixtures 012-020, 022, 025, 026 and 027 (CSV/TSV writer behavior + hostile values + per-field formats):
   Postgres only. The
   behavior under test lives entirely at the writer layer; a single representative backend is
   sufficient (see the shape note above). Their Postgres arm is nonetheless an ordinary compiled query
@@ -223,9 +224,9 @@ bare-number `decimal` bound twice, and eight `_id: 0` placements). The stand-in 
 
 ## Execution-equality oracle (T-1b, #2204)
 
-Cases **001-026** carry `dataset.json` + `expectedRows.json` (XEQ-1..XEQ-4 in `../../semantics.md`); none is a
+Cases **001-027** carry `dataset.json` + `expectedRows.json` (XEQ-1..XEQ-4 in `../../semantics.md`); none is a
 rejection. The pair describes the compiled query's rows, never the writer's input: for the writer-tier cases
-(012-020, 022, 025, 026) the seed contains the `rowStream.json` rows plus decoys (case variant, null, near-miss,
+(012-020, 022, 025, 026, 027) the seed contains the `rowStream.json` rows plus decoys (case variant, null, near-miss,
 null `orderDate`), so the seed is what is stored *before* the query and `rowStream.json` stays what an adapter
 yields *after* it. `expectedRows.json` `columns` is the export projection (EXP-1(b)): every exportable field in
 declaration order (023 omits `notes`), or `exportColumns` in request order (008). 001-003 and 006-007 seed

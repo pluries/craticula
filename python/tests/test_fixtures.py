@@ -70,10 +70,10 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertRegex(result.stdout, r"postgres\s+17\s+0\s+0")
 
-    def test_US3_AS5_a_case_outside_the_family_gets_an_error_not_a_pass(self) -> None:
+    def test_US3_AS5_a_case_for_a_backend_outside_the_declared_ones_gets_an_error_not_a_pass(self) -> None:
         other = next(path for path in sorted(FIXTURES.iterdir()) if path.name == "operators")
         case = next(path for path in sorted(other.iterdir()) if (path / "expected" / "postgres.artifact.json").is_file())
-        outcome = answer_for(request_line(case))
+        outcome = answer_for(request_line(case).replace('"backend": "postgres"', '"backend": "cassandra"', 1))
         assert isinstance(outcome, Answer)
         self.assertIn("error", json.loads(outcome.line))
 

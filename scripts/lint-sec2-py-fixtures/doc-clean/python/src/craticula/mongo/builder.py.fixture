@@ -1,0 +1,13 @@
+KEYS = ("a", "b")
+
+
+def stage(name):
+    body = {}
+    for key in ("x", "y"):
+        body[key] = 1
+    body["$match"] = {"k": 1}
+    return body
+
+
+def build(name):
+    return stage(name)

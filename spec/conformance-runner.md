@@ -43,7 +43,7 @@ driver wants to log goes to **stderr**, which the runner passes through and neve
 The driver's first stdout line declares what it is and what it can compile:
 
 ```json
-{"hello":{"impl":"csharp","specVersion":"1.0.0","backends":["postgres","mssql","mysql","oracle","sqlite","mongo","search"],"capabilities":["rejection","writer"]}}
+{"hello":{"impl":"csharp","specVersion":"2.0.0","backends":["postgres","mssql","mysql","oracle","sqlite","mongo","search"],"capabilities":["rejection","writer"]}}
 ```
 
 - `impl` — a free label shown in the report.
@@ -244,7 +244,7 @@ exit 0
 A session, abridged (`→` runner to driver, `←` driver to runner):
 
 ```text
-← {"hello":{"impl":"csharp","specVersion":"1.0.0","backends":["postgres","mongo","search"],"capabilities":["rejection","writer"]}}
+← {"hello":{"impl":"csharp","specVersion":"2.0.0","backends":["postgres","mongo","search"],"capabilities":["rejection","writer"]}}
 → {"id":"operators/001-eq-string#postgres","backend":"postgres","schema":{…},"agGridRequest":{…}}
 ← {"id":"operators/001-eq-string#postgres","artifact":{"dialect":"postgres","sql":"SELECT …","params":["Alice"]}}
 → {"id":"operators/001-eq-string#mongo","backend":"mongo","schema":{…},"agGridRequest":{…}}

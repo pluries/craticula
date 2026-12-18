@@ -840,43 +840,43 @@
     "approved_on": "2026-11-24"
   },
   {
-    "language": "fr",
-    "document": "overview",
-    "source_fingerprint": "cb2f7ba8d0a8f913a3ba9325faa592f2848c491ea50ec01ab0f778647e71ecf8",
-    "translation_hash": "93fc85951bb9c992bed3984d5fe2a4f63fc5aaa8ba8c736642dd186d45c3b87f",
-    "approved_by": "Christian Stephan",
-    "approved_on": "2026-11-27"
-  },
-  {
     "language": "de",
     "document": "overview",
-    "source_fingerprint": "cb2f7ba8d0a8f913a3ba9325faa592f2848c491ea50ec01ab0f778647e71ecf8",
-    "translation_hash": "bd533642f3ee6adcecdd3c8f4788c9fffa8301d5c9168815f3a63628f2a28294",
+    "source_fingerprint": "5563705bd7903aab6c2f95a913874de78e323ff8c67b1a81739a22832e517eae",
+    "translation_hash": "2ed83db72eaf93106d2ccb02030a0e22b277726c5a15ba5f2f5b19d698e00625",
     "approved_by": "Christian Stephan",
-    "approved_on": "2026-11-27"
-  },
-  {
-    "language": "it",
-    "document": "overview",
-    "source_fingerprint": "cb2f7ba8d0a8f913a3ba9325faa592f2848c491ea50ec01ab0f778647e71ecf8",
-    "translation_hash": "eb2c5c82c07c3f1ceb6ba34cdcd2bce21840cdae4534a60766c2437cd40bb165",
-    "approved_by": "Christian Stephan",
-    "approved_on": "2026-11-27"
+    "approved_on": "2026-12-09"
   },
   {
     "language": "es",
     "document": "overview",
-    "source_fingerprint": "cb2f7ba8d0a8f913a3ba9325faa592f2848c491ea50ec01ab0f778647e71ecf8",
-    "translation_hash": "4b5196c6610d00d27e1493d197a89c354ea8cfeb83bcf5efcc543398545381b7",
+    "source_fingerprint": "5563705bd7903aab6c2f95a913874de78e323ff8c67b1a81739a22832e517eae",
+    "translation_hash": "23848fd8b409734773fa87c0f7dc5b66e91ea82b8c4c5deca29a94debd64c8b2",
     "approved_by": "Christian Stephan",
-    "approved_on": "2026-11-27"
+    "approved_on": "2026-12-09"
+  },
+  {
+    "language": "fr",
+    "document": "overview",
+    "source_fingerprint": "5563705bd7903aab6c2f95a913874de78e323ff8c67b1a81739a22832e517eae",
+    "translation_hash": "290cfe6c75f16bc3df6f0fdc4fb6097028de1dd8ea57f2ad6d98fb3a1f1edcdb",
+    "approved_by": "Christian Stephan",
+    "approved_on": "2026-12-09"
+  },
+  {
+    "language": "it",
+    "document": "overview",
+    "source_fingerprint": "5563705bd7903aab6c2f95a913874de78e323ff8c67b1a81739a22832e517eae",
+    "translation_hash": "2e79b24473b4f98bfaaa84623b4a0cb5721bb7596e022ba03e7b247594214a19",
+    "approved_by": "Christian Stephan",
+    "approved_on": "2026-12-09"
   },
   {
     "language": "zh",
     "document": "overview",
-    "source_fingerprint": "cb2f7ba8d0a8f913a3ba9325faa592f2848c491ea50ec01ab0f778647e71ecf8",
-    "translation_hash": "d672c8dcc9361e8c92c0530331f6bd87eb6bedcb0a6cc5f4bdfbd2a40e74c852",
+    "source_fingerprint": "5563705bd7903aab6c2f95a913874de78e323ff8c67b1a81739a22832e517eae",
+    "translation_hash": "f18cb01847bddc7e7e43b5fe663067a501730b5b3d460121eac303b66f29e1a0",
     "approved_by": "Christian Stephan",
-    "approved_on": "2026-11-27"
+    "approved_on": "2026-12-09"
   }
 ]

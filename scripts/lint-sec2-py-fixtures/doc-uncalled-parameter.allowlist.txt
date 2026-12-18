@@ -1,0 +1,1 @@
+trust python/src/craticula/mongo/builder.py.fixture | path | a parameter that callers fill with a declared name

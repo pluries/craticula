@@ -1,0 +1,2 @@
+def build(dialect, field):
+    return f"SELECT {field.sql.text} FROM t"

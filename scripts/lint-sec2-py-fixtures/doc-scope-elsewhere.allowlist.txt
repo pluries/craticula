@@ -1,0 +1,2 @@
+trust python/src/craticula/mongo/builder.py.fixture::_stage | name | the parameter of _stage, which callers fill with a fixed operator name
+trust python/src/craticula/mongo/builder.py.fixture::_stage | request.field | wrongly vouches for an expression that is used in another function

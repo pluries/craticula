@@ -197,13 +197,14 @@ export function parseSchema(value: unknown): GridSchema {
   return { mode, source, stableKey, fields, ...(value["staticFilter"] === undefined ? {} : { staticFilter: value["staticFilter"] }) };
 }
 
-export type ColumnUse = "filter" | "setValues" | "groupKey" | "sort" | "group" | "any";
+export type ColumnUse = "filter" | "setValues" | "groupKey" | "sort" | "sortLevel" | "group" | "any";
 
 /**
  * SC-1 and SC-2, the allowlist. Every column a request names is checked against the schema: an undeclared column, and a field declared
  * `filterable: false` when it is used to filter, as a set-values target or as a drill-down key, is refused in `strict` mode as
  * `allowlist` (`unknown-field`, `field-not-filterable`) and stripped from the list in `lenient` mode. A sort column that is
- * undeclared or not sortable is refused as unknown. Returns the columns that remain.
+ * undeclared or not sortable is refused as unknown. A grouped level (`sortLevel`) resolves its own sort keys (the group column, an aggregate's id,
+ * GRP-4), so only the `sortable` flag is checked there, on the names the schema declares. Returns the columns that remain.
  */
 export function checkColumns(schema: GridSchema, columns: readonly string[], use: ColumnUse): string[] {
   const kept: string[] = [];
@@ -212,10 +213,14 @@ export function checkColumns(schema: GridSchema, columns: readonly string[], use
     const needsFilterable = use === "filter" || use === "setValues" || use === "groupKey";
     let refusal: { reason: "unknown-field" | "field-not-filterable"; message: string } | undefined;
     if (field === undefined) {
+      if (use === "sortLevel") {
+        kept.push(column);
+        continue;
+      }
       refusal = { reason: "unknown-field", message: `The column '${column}' is not a declared field of the schema.` };
     } else if (needsFilterable && !field.filterable) {
       refusal = { reason: "field-not-filterable", message: `The column '${column}' is declared filterable: false and cannot be used here.` };
-    } else if (use === "sort" && !field.sortable) {
+    } else if ((use === "sort" || use === "sortLevel") && !field.sortable) {
       refusal = { reason: "unknown-field", message: `The sort column '${column}' is declared sortable: false.` };
     }
     if (refusal === undefined) {

@@ -1,0 +1,2 @@
+def stage(request):
+    return {"$match": {**request.filter}}

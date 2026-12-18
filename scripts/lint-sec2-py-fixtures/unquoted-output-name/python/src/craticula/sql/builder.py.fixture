@@ -1,0 +1,6 @@
+def output_name(aggregation):
+    return aggregation["alias"]
+
+
+def build(dialect, aggregation):
+    return f"SELECT COUNT(*) AS {output_name(aggregation)} FROM t"

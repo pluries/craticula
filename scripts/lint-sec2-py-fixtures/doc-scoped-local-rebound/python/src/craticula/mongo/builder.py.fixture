@@ -1,0 +1,7 @@
+def _projection(context):
+    name = context.injected
+    return {name: 1}
+
+
+def stage(context):
+    return _projection(context)

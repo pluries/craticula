@@ -6,6 +6,7 @@ import tomllib
 import unittest
 from importlib import metadata
 
+import craticula
 from craticula import SPEC_VERSION
 
 from .paths import PYTHON_DIR, REPO
@@ -37,12 +38,38 @@ PYPROJECT = tomllib.loads((PYTHON_DIR / "pyproject.toml").read_text(encoding="ut
 
 
 class PackageTests(unittest.TestCase):
-    def test_US1_AS2_the_package_is_private_declares_the_minimum_python_and_has_no_runtime_dependency(self) -> None:
+    def test_US1_AS4_the_package_is_public_declares_the_minimum_python_and_one_windows_only_dependency(self) -> None:
         project = PYPROJECT["project"]
-        self.assertIn("Private :: Do Not Upload", project["classifiers"])
+        self.assertEqual("craticula", project["name"])
+        self.assertNotIn("Private :: Do Not Upload", project["classifiers"])
+        self.assertIn("Typing :: Typed", project["classifiers"])
+        self.assertIn("Development Status :: 3 - Alpha", project["classifiers"])
         self.assertEqual(">=3.11", project["requires-python"])
-        self.assertEqual([], project["dependencies"])
+        self.assertEqual(['tzdata>=2024.1; sys_platform == "win32"'], project["dependencies"])
         self.assertNotIn("optional-dependencies", project)
+        self.assertEqual("Apache-2.0", project["license"])
+        self.assertEqual({"craticula-driver": "craticula.driver:main"}, project["scripts"])
+
+    def test_FR_004_the_build_backend_is_an_exact_pin_and_matches_the_release_lock(self) -> None:
+        requires = PYPROJECT["build-system"]["requires"]
+        self.assertEqual(1, len(requires))
+        self.assertRegex(requires[0], r"^setuptools==\d+(\.\d+)+$")
+        pins = parse_lock((PYTHON_DIR / "requirements-release.txt").read_text(encoding="utf-8"))
+        self.assertEqual(requires[0].split("==")[1], pins["setuptools"][0])
+        for name, (version, hashes) in pins.items():
+            with self.subTest(package=name):
+                self.assertRegex(version, r"^\d+(\.\d+)+$")
+                self.assertTrue(hashes)
+
+    def test_US3_AS3_the_version_in_the_code_is_the_version_in_the_metadata(self) -> None:
+        self.assertEqual(PYPROJECT["project"]["version"], craticula.__version__)
+
+    def test_FR_001_the_public_api_is_exported_and_the_typing_marker_ships(self) -> None:
+        for name in ("compile_request", "compile_mongo", "compile_search", "parse_schema", "parse_request", "write_csv", "CompileError", "SPEC_VERSION", "__version__", "Artifact"):
+            self.assertTrue(hasattr(craticula, name), name)
+        self.assertEqual(sorted(craticula.__all__), sorted(set(craticula.__all__)))
+        self.assertTrue((PYTHON_DIR / "src" / "craticula" / "py.typed").is_file())
+        self.assertEqual(["py.typed"], PYPROJECT["tool"]["setuptools"]["package-data"]["craticula"])
 
     def test_US1_AS2_development_tools_are_a_separate_group_of_at_most_three_exact_pins(self) -> None:
         dev = PYPROJECT["dependency-groups"]["dev"]
@@ -72,13 +99,17 @@ class PackageTests(unittest.TestCase):
     @unittest.skipUnless(sys.prefix != sys.base_prefix, "needs the virtual environment the locked tools are installed in")
     def test_US1_AS6_the_lock_covers_exactly_what_is_installed_in_the_environment(self) -> None:
         pins = {normalise(name) for name in parse_lock((PYTHON_DIR / "requirements-dev.txt").read_text(encoding="utf-8"))}
-        installed = {normalise(dist.metadata["Name"]) for dist in metadata.distributions()} - {"pip", "setuptools", "wheel", "craticula-python-skeleton"}
+        installed = {normalise(dist.metadata["Name"]) for dist in metadata.distributions()} - {"pip", "setuptools", "wheel", "craticula"}
         self.assertEqual(installed, pins)
 
-    def test_US3_AS5_the_readme_says_the_driver_is_a_skeleton_covering_one_family(self) -> None:
+    def test_US3_AS1_the_readme_states_the_spec_version_and_the_fixture_count_and_the_windows_note(self) -> None:
         readme = (PYTHON_DIR / "README.md").read_text(encoding="utf-8")
-        for needle in ("skeleton", "sort-paging", "PostgreSQL", "not published"):
-            self.assertIn(needle, readme)
+        spec_version = (REPO / "spec" / "VERSION").read_text(encoding="utf-8").strip()
+        self.assertIn(f"**{spec_version}**", readme)
+        self.assertIn("**988**", readme)
+        self.assertIn("tzdata", readme)
+        self.assertIn("compile only", readme.lower())
+        self.assertNotIn("skeleton", readme.lower())
 
     def test_US2_AS1_the_spec_version_equals_spec_version_file(self) -> None:
         self.assertEqual((REPO / "spec" / "VERSION").read_text(encoding="utf-8").strip(), SPEC_VERSION)

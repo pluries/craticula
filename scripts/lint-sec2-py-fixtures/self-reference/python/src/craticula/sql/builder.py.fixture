@@ -1,0 +1,5 @@
+def build(dialect, request):
+    sql = "SELECT * FROM t"
+    raw = request.schema.source
+    sql = sql + raw
+    return sql

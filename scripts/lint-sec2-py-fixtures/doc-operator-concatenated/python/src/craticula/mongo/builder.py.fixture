@@ -1,0 +1,2 @@
+def stage(request):
+    return {"$" + "where": request.code}
